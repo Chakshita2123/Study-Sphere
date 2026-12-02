@@ -1,0 +1,138 @@
+export type AttendanceStatus = 'present' | 'absent' | 'cancelled';
+export type AssignmentPriority = 'low' | 'medium' | 'high';
+export type AssignmentStatus = 'todo' | 'in_progress' | 'completed';
+export type ExamType = 'quiz' | 'midsem' | 'endsem';
+export type StudyBlockStatus = 'pending' | 'done' | 'missed';
+export type StudyBlockType = 'study' | 'break';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  college: string;
+  semester: string;
+  timezone: string;
+  defaultAttendanceTarget: number;
+  dailyStudyTargetHours: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubjectDto {
+  id: string;
+  userId: string;
+  name: string;
+  code: string;
+  color: string;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  attendanceTarget: number;
+  weeklyStudyTargetHours: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  title: string;
+  date: string;
+  type: ExamType;
+  weightage: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AttendanceRecordDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  dateKey: string;
+  slot: string;
+  status: AttendanceStatus;
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubjectAttendanceSummary {
+  subjectId: string;
+  subjectName: string;
+  subjectCode: string;
+  color: string;
+  targetPercentage: number;
+  attended: number;
+  totalHeld: number;
+  percentage: number;
+  classesCanMiss: number;
+  classesMustAttend: number;
+  isBelowTarget: boolean;
+}
+
+export interface AssignmentDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  title: string;
+  description?: string;
+  dueDate: string;
+  priority: AssignmentPriority;
+  status: AssignmentStatus;
+  estimatedHours: number;
+  isOverdue: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TimetableSlotDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  dayOfWeek: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  startTime: string;
+  endTime: string;
+  room?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudyBlockDto {
+  blockId: string;
+  type: StudyBlockType;
+  title: string;
+  subjectId?: string;
+  assignmentId?: string;
+  examId?: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  score: number;
+  reason: string;
+  status: StudyBlockStatus;
+  sessionId?: string;
+}
+
+export interface StudyPlanDto {
+  id: string;
+  userId: string;
+  dateKey: string;
+  availableHours: number;
+  userNote?: string;
+  summary: string;
+  usedFallback: boolean;
+  blocks: StudyBlockDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudySessionDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  durationMinutes: number;
+  dateKey: string;
+  source: 'manual' | 'plan';
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+}
