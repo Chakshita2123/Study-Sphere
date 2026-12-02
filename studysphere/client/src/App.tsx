@@ -1,9 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import {
+  BarChart3,
+  BookCheck,
+  CalendarClock,
+  CheckSquare,
+  LayoutDashboard,
+  Sparkles,
+  Wand2,
+} from 'lucide-react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
 import { ProtectedRoute, PublicOnlyRoute } from './components/layout/ProtectedRoute';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { ToastProvider } from './components/ui/toast';
+import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { LoginPage } from './pages/LoginPage';
+import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 
@@ -16,95 +28,100 @@ const queryClient = new QueryClient({
   },
 });
 
-function TempAuthHome() {
-  const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
-
-  return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="mx-auto max-w-3xl space-y-6 rounded-2xl border bg-card p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold">Welcome, {user?.name}</h1>
-            <p className="text-sm text-muted-foreground">
-              {user?.college || 'College not set'} · {user?.semester || 'Semester not set'} ·{' '}
-              {user?.timezone}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted"
-            >
-              Theme: {theme}
-            </button>
-            <Link
-              to="/profile"
-              className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted"
-            >
-              Profile
-            </Link>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="rounded-lg bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground"
-            >
-              Logout
-            </button>
-          </div>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Authentication and protected routing are active. The full StudySphere AppShell and
-          academic modules come next in Step 2c+.
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function TempProfileShell() {
-  const { logout } = useAuth();
-  return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="mx-auto mb-6 flex max-w-2xl items-center justify-between">
-        <Link to="/dashboard" className="text-sm font-medium text-primary hover:underline">
-          ← Back to Dashboard
-        </Link>
-        <button
-          type="button"
-          onClick={() => void logout()}
-          className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted"
-        >
-          Logout
-        </button>
-      </div>
-      <ProfilePage />
-    </div>
-  );
-}
-
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route element={<PublicOnlyRoute />}>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-              </Route>
+        <ToastProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route element={<PublicOnlyRoute />}>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
+                </Route>
 
-              <Route element={<ProtectedRoute />}>
-                <Route path="/dashboard" element={<TempAuthHome />} />
-                <Route path="/profile" element={<TempProfileShell />} />
-              </Route>
+                <Route element={<ProtectedRoute />}>
+                  <Route element={<AppShell />}>
+                    <Route
+                      path="/dashboard"
+                      element={
+                        <ModulePlaceholderPage
+                          title="Dashboard"
+                          description="Attendance overview, upcoming deadlines, today's classes, study plan, and weekly hours."
+                          icon={LayoutDashboard}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/attendance"
+                      element={
+                        <ModulePlaceholderPage
+                          title="Subjects & Attendance"
+                          description="Track class attendance, target percentages, and safe-miss / must-attend counts."
+                          icon={BookCheck}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/assignments"
+                      element={
+                        <ModulePlaceholderPage
+                          title="Assignment Manager"
+                          description="Manage coursework deadlines, priorities, estimated study hours, and status."
+                          icon={CheckSquare}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/timetable"
+                      element={
+                        <ModulePlaceholderPage
+                          title="Timetable & Exams"
+                          description="Weekly class schedule and upcoming quiz, midsem, and endsem exam dates."
+                          icon={CalendarClock}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/plan"
+                      element={
+                        <ModulePlaceholderPage
+                          title="Plan My Day"
+                          description="Hybrid deterministic + Gemini day planner with adaptive re-planning."
+                          icon={Wand2}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/productivity"
+                      element={
+                        <ModulePlaceholderPage
+                          title="Productivity Tracker"
+                          description="Log study sessions and inspect weekly and subject-level analytics."
+                          icon={BarChart3}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/assistant"
+                      element={
+                        <ModulePlaceholderPage
+                          title="AI Study Assistant"
+                          description="Explain concepts, summarize notes, and generate practice quizzes."
+                          icon={Sparkles}
+                        />
+                      }
+                    />
+                    <Route path="/profile" element={<ProfilePage />} />
+                  </Route>
+                </Route>
 
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </BrowserRouter>
-        </AuthProvider>
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </BrowserRouter>
+          </AuthProvider>
+        </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );
