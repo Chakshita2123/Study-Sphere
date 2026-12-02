@@ -268,7 +268,7 @@ export function DashboardPage() {
                       color: 'hsl(var(--card-foreground))',
                       fontSize: '12px',
                     }}
-                    formatter={(value: number) => [`${value} hrs`, 'Studied']}
+                    formatter={(value) => [`${String(value ?? 0)} hrs`, 'Studied']}
                   />
                   <Bar
                     dataKey="hours"

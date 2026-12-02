@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { objectIdSchema } from './subject.validator';
 
 export const generatePlanSchema = z.object({
   availableHours: z.coerce.number().min(0.5, 'Minimum 0.5 hours').max(16, 'Maximum 16 hours'),
@@ -19,7 +20,7 @@ export const updateBlockStatusSchema = z.object({
 });
 
 export const planBlockParamsSchema = z.object({
-  id: z.string().min(1),
+  id: objectIdSchema,
   blockId: z.string().min(1),
 });
 

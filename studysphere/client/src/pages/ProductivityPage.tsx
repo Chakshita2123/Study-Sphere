@@ -387,7 +387,7 @@ export function ProductivityPage() {
                       color: 'hsl(var(--card-foreground))',
                       fontSize: '12px',
                     }}
-                    formatter={(value: number) => [`${value} hrs`, 'Studied']}
+                    formatter={(value) => [`${String(value ?? 0)} hrs`, 'Studied']}
                   />
                   <Bar
                     dataKey="hours"
@@ -447,7 +447,7 @@ export function ProductivityPage() {
                         color: 'hsl(var(--card-foreground))',
                         fontSize: '12px',
                       }}
-                      formatter={(value: number) => [`${value} hrs`, 'Logged']}
+                      formatter={(value) => [`${String(value ?? 0)} hrs`, 'Logged']}
                     />
                     <Bar dataKey="hours" radius={[0, 6, 6, 0]} maxBarSize={24}>
                       {analytics.perSubject.map((entry) => (
