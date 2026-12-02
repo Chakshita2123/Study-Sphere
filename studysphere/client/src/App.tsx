@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BarChart3,
-  BookCheck,
   CalendarClock,
   CheckSquare,
   LayoutDashboard,
@@ -14,6 +13,7 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/layout/ProtectedRo
 import { ToastProvider } from './components/ui/toast';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { AttendancePage } from './pages/AttendancePage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -53,16 +53,7 @@ export default function App() {
                         />
                       }
                     />
-                    <Route
-                      path="/attendance"
-                      element={
-                        <ModulePlaceholderPage
-                          title="Subjects & Attendance"
-                          description="Track class attendance, target percentages, and safe-miss / must-attend counts."
-                          icon={BookCheck}
-                        />
-                      }
-                    />
+                    <Route path="/attendance" element={<AttendancePage />} />
                     <Route
                       path="/assignments"
                       element={
