@@ -15,6 +15,7 @@ import { PlanMyDayPage } from './pages/PlanMyDayPage';
 import { ProductivityPage } from './pages/ProductivityPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
+import { StyleGuidePage } from './pages/StyleGuidePage';
 import { TimetablePage } from './pages/TimetablePage';
 
 const queryClient = new QueryClient({
@@ -34,6 +35,8 @@ export default function App() {
           <AuthProvider>
             <BrowserRouter>
               <Routes>
+                <Route path="/styleguide" element={<StyleGuidePage />} />
+
                 <Route element={<PublicOnlyRoute />}>
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />

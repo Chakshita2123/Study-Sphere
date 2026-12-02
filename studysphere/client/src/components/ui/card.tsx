@@ -4,7 +4,10 @@ import { cn } from '../../lib/utils';
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-2xl border bg-card text-card-foreground shadow-sm', className)}
+      className={cn(
+        'rounded-card border bg-card text-card-foreground shadow-orbit-sm transition-shadow duration-200 ease-orbit',
+        className,
+      )}
       {...props}
     />
   );
@@ -17,7 +20,10 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn('text-base font-semibold leading-none tracking-tight sm:text-lg', className)}
+      className={cn(
+        'font-display text-base font-semibold leading-snug tracking-tight sm:text-lg',
+        className,
+      )}
       {...props}
     />
   );

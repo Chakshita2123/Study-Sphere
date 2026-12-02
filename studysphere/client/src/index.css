@@ -4,44 +4,53 @@
 
 @layer base {
   :root {
-    --background: 210 25% 98%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 239 84% 60%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 214 32% 94%;
-    --secondary-foreground: 222 47% 16%;
-    --muted: 214 25% 95%;
-    --muted-foreground: 215 16% 45%;
-    --accent: 226 100% 96%;
-    --accent-foreground: 239 84% 48%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 214 24% 89%;
-    --input: 214 24% 89%;
-    --ring: 239 84% 60%;
-    --radius: 0.75rem;
+    --orbit-bg: 250 248 244;          /* #FAF8F4 warm paper */
+    --orbit-surface: 255 255 255;     /* #FFFFFF */
+    --orbit-text: 20 24 43;           /* #14182B */
+    --orbit-muted: 107 112 132;       /* #6B7084 */
+    --orbit-border: 232 228 220;      /* #E8E4DC */
+    --orbit-secondary: 243 240 234;
+    --orbit-muted-surface: 245 242 236;
+    --orbit-accent-surface: 238 242 255;
+
+    --orbit-teal: 20 184 166;         /* #14B8A6 */
+    --orbit-indigo: 79 70 229;        /* #4F46E5 */
+    --orbit-success: 22 163 74;       /* #16A34A */
+    --orbit-warning: 245 158 11;      /* #F59E0B */
+    --orbit-danger: 220 38 38;        /* #DC2626 */
+    --orbit-info: 14 165 233;         /* #0EA5E9 */
+
+    --orbit-shadow-sm:
+      0 1px 2px rgba(20, 24, 43, 0.04),
+      0 4px 12px rgba(20, 24, 43, 0.03);
+    --orbit-shadow-md:
+      0 2px 6px rgba(20, 24, 43, 0.05),
+      0 14px 32px rgba(20, 24, 43, 0.06);
   }
 
   .dark {
-    --background: 224 35% 7%;
-    --foreground: 210 40% 96%;
-    --card: 224 32% 11%;
-    --card-foreground: 210 40% 96%;
-    --primary: 239 84% 67%;
-    --primary-foreground: 222 47% 8%;
-    --secondary: 223 25% 17%;
-    --secondary-foreground: 210 40% 94%;
-    --muted: 223 25% 15%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 234 45% 20%;
-    --accent-foreground: 234 89% 82%;
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 223 22% 20%;
-    --input: 223 22% 20%;
-    --ring: 239 84% 67%;
+    --orbit-bg: 14 18 36;             /* #0E1224 */
+    --orbit-surface: 22 27 51;        /* #161B33 */
+    --orbit-text: 237 239 247;        /* #EDEFF7 */
+    --orbit-muted: 154 160 186;       /* #9AA0BA */
+    --orbit-border: 38 44 74;         /* #262C4A */
+    --orbit-secondary: 30 36 66;
+    --orbit-muted-surface: 28 34 62;
+    --orbit-accent-surface: 38 45 84;
+
+    --orbit-teal: 20 184 166;
+    --orbit-indigo: 99 102 241;
+    --orbit-success: 34 197 94;
+    --orbit-warning: 251 191 36;
+    --orbit-danger: 248 113 113;
+    --orbit-info: 56 189 248;
+
+    --orbit-shadow-sm:
+      0 1px 2px rgba(4, 6, 16, 0.35),
+      0 6px 16px rgba(4, 6, 16, 0.25);
+    --orbit-shadow-md:
+      0 4px 10px rgba(4, 6, 16, 0.4),
+      0 18px 36px rgba(4, 6, 16, 0.35);
   }
 
   * {
@@ -49,7 +58,42 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer utilities {
+  .bg-orbit-gradient {
+    background-image: linear-gradient(135deg, #14b8a6 0%, #4f46e5 100%);
+  }
+
+  .text-orbit-gradient {
+    background-image: linear-gradient(135deg, #14b8a6 0%, #4f46e5 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

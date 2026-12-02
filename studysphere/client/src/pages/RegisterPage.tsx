@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Building2, GraduationCap, Loader2, Lock, Mail, User } from 'lucide-react';
+import { Building2, Eye, EyeOff, Loader2, Lock, Mail, User } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { ApiClientError } from '../api/client';
+import { AuthSplitLayout } from '../components/auth/AuthSplitLayout';
+import { Button } from '../components/ui/button';
+import { Input, Label } from '../components/ui/input';
+import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 
 const registerSchema = z.object({
@@ -23,8 +27,10 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export function RegisterPage() {
   const { register: registerUser } = useAuth();
+  const { toast } = useToast();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
@@ -45,161 +51,162 @@ export function RegisterPage() {
     setServerError(null);
     try {
       const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      await registerUser({
+      const user = await registerUser({
         ...values,
         timezone: detectedTimezone || 'Asia/Kolkata',
       });
+      toast({
+        variant: 'success',
+        title: `Welcome to StudySphere, ${user.name.split(' ')[0]}`,
+      });
       navigate('/dashboard', { replace: true });
     } catch (error) {
-      if (error instanceof ApiClientError) {
-        setServerError(error.message);
-      } else {
-        setServerError('Unable to create account right now. Please try again.');
-      }
+      const msg =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to create account right now. Please try again.';
+      setServerError(msg);
     }
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-            <GraduationCap className="h-6 w-6" />
+    <AuthSplitLayout
+      title="Create your account"
+      subtitle="Set up your campus dashboard in under a minute."
+    >
+      {serverError && (
+        <div
+          role="alert"
+          className="mb-5 rounded-control border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
+          {serverError}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <div>
+          <Label htmlFor="reg-name">Full Name</Label>
+          <div className="relative">
+            <User className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              id="reg-name"
+              type="text"
+              autoComplete="name"
+              placeholder="Aarav Sharma"
+              className="pl-10"
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? 'reg-name-err' : undefined}
+              {...register('name')}
+            />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Create your StudySphere account
-          </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Organize attendance, assignments, exams, and AI study plans in one place.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
-          {serverError && (
-            <div
-              role="alert"
-              className="mb-5 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
-            >
-              {serverError}
-            </div>
+          {errors.name && (
+            <p id="reg-name-err" className="mt-1.5 text-xs text-destructive">
+              {errors.name.message}
+            </p>
           )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            <div>
-              <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-foreground">
-                Full Name
-              </label>
-              <div className="relative">
-                <User className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="name"
-                  type="text"
-                  autoComplete="name"
-                  placeholder="Aarav Sharma"
-                  className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/25"
-                  {...register('name')}
-                />
-              </div>
-              {errors.name && (
-                <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-foreground">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="aarav@campus.edu"
-                  className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/25"
-                  {...register('email')}
-                />
-              </div>
-              {errors.email && (
-                <p className="mt-1 text-xs text-destructive">{errors.email.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-foreground">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Min 8 chars, letters & numbers"
-                  className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/25"
-                  {...register('password')}
-                />
-              </div>
-              {errors.password && (
-                <p className="mt-1 text-xs text-destructive">{errors.password.message}</p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="college" className="mb-1.5 block text-sm font-medium text-foreground">
-                  College <span className="text-muted-foreground">(optional)</span>
-                </label>
-                <div className="relative">
-                  <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <input
-                    id="college"
-                    type="text"
-                    placeholder="IIIT / NIT / ABC"
-                    className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/25"
-                    {...register('college')}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="semester" className="mb-1.5 block text-sm font-medium text-foreground">
-                  Semester <span className="text-muted-foreground">(optional)</span>
-                </label>
-                <input
-                  id="semester"
-                  type="text"
-                  placeholder="Sem 5"
-                  className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-ring/25"
-                  {...register('semester')}
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating account...
-                </>
-              ) : (
-                'Create account'
-              )}
-            </button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            Already have an account?{' '}
-            <Link to="/login" className="font-semibold text-primary hover:underline">
-              Sign in
-            </Link>
-          </p>
         </div>
-      </div>
-    </div>
+
+        <div>
+          <Label htmlFor="reg-email">College Email</Label>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              id="reg-email"
+              type="email"
+              autoComplete="email"
+              placeholder="aarav@campus.edu"
+              className="pl-10"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'reg-email-err' : undefined}
+              {...register('email')}
+            />
+          </div>
+          {errors.email && (
+            <p id="reg-email-err" className="mt-1.5 text-xs text-destructive">
+              {errors.email.message}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <Label htmlFor="reg-password">Password</Label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              id="reg-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              placeholder="Min 8 chars, letters & numbers"
+              className="pl-10 pr-10"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? 'reg-pass-err' : undefined}
+              {...register('password')}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2.5 top-2 rounded-sm p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {errors.password && (
+            <p id="reg-pass-err" className="mt-1.5 text-xs text-destructive">
+              {errors.password.message}
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="reg-college">
+              College <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <div className="relative">
+              <Building2 className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="reg-college"
+                type="text"
+                placeholder="NIT Trichy"
+                className="pl-10"
+                {...register('college')}
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="reg-semester">
+              Semester <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <Input id="reg-semester" type="text" placeholder="Semester 5" {...register('semester')} />
+          </div>
+        </div>
+
+        <Button
+          type="submit"
+          variant="gradient"
+          size="lg"
+          disabled={isSubmitting}
+          className="w-full"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Creating account...
+            </>
+          ) : (
+            'Create account'
+          )}
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        Already have an account?{' '}
+        <Link to="/login" className="font-semibold text-primary hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthSplitLayout>
   );
 }

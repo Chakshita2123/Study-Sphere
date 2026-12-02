@@ -54,7 +54,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed bottom-20 right-4 z-50 flex w-full max-w-sm flex-col gap-2 md:bottom-5"
+        className="pointer-events-none fixed bottom-20 right-4 z-50 flex w-full max-w-sm flex-col gap-2.5 md:bottom-5"
       >
         {toasts.map((item) => {
           const Icon =
@@ -68,17 +68,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={item.id}
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-xl border bg-card p-3.5 text-card-foreground shadow-lg',
-                item.variant === 'error' && 'border-destructive/40',
-                item.variant === 'success' && 'border-emerald-500/40',
+                'pointer-events-auto flex items-start gap-3 rounded-card border bg-card p-4 text-card-foreground shadow-orbit-md transition-all duration-200 ease-orbit',
+                item.variant === 'error' && 'border-destructive/35',
+                item.variant === 'success' && 'border-success/35',
               )}
             >
               <Icon
                 className={cn(
                   'mt-0.5 h-4 w-4 shrink-0',
-                  item.variant === 'success' && 'text-emerald-500',
+                  item.variant === 'success' && 'text-success',
                   item.variant === 'error' && 'text-destructive',
-                  item.variant === 'info' && 'text-primary',
+                  item.variant === 'info' && 'text-info',
                 )}
               />
               <div className="min-w-0 flex-1">
@@ -90,7 +90,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => dismiss(item.id)}
-                className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="rounded-sm p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label="Dismiss notification"
               >
                 <X className="h-3.5 w-3.5" />

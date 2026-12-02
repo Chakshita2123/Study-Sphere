@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { GraduationCap, Loader2, Lock, Mail } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { ApiClientError } from '../api/client';
+import { AuthSplitLayout } from '../components/auth/AuthSplitLayout';
+import { Button } from '../components/ui/button';
+import { Input, Label } from '../components/ui/input';
+import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 
 const loginSchema = z.object({
@@ -16,9 +20,11 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
 
   const from =
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/dashboard';
@@ -36,14 +42,18 @@ export function LoginPage() {
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     try {
-      await login(values);
+      const user = await login(values);
+      toast({
+        variant: 'success',
+        title: `Welcome back, ${user.name.split(' ')[0]}`,
+      });
       navigate(from, { replace: true });
     } catch (error) {
-      if (error instanceof ApiClientError) {
-        setServerError(error.message);
-      } else {
-        setServerError('Unable to sign in right now. Please try again.');
-      }
+      const msg =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to sign in right now. Please try again.';
+      setServerError(msg);
     }
   };
 
@@ -53,110 +63,109 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-            <GraduationCap className="h-6 w-6" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Sign in to StudySphere
-          </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            One Campus. One Dashboard. One Smarter Student Life.
-          </p>
+    <AuthSplitLayout
+      title="Welcome back"
+      subtitle="Sign in to step back into your academic orbit."
+    >
+      {serverError && (
+        <div
+          role="alert"
+          className="mb-5 rounded-control border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+        >
+          {serverError}
         </div>
+      )}
 
-        <div className="rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
-          {serverError && (
-            <div
-              role="alert"
-              className="mb-5 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
-            >
-              {serverError}
-            </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <div>
+          <Label htmlFor="login-email">College Email</Label>
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              id="login-email"
+              type="email"
+              autoComplete="email"
+              placeholder="aarav@campus.edu"
+              className="pl-10"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'login-email-err' : undefined}
+              {...register('email')}
+            />
+          </div>
+          {errors.email && (
+            <p id="login-email-err" className="mt-1.5 text-xs text-destructive">
+              {errors.email.message}
+            </p>
           )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-foreground">
-                College Email
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@university.edu"
-                  className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none ring-offset-background focus:border-primary focus:ring-2 focus:ring-ring/25"
-                  {...register('email')}
-                />
-              </div>
-              {errors.email && (
-                <p className="mt-1 text-xs text-destructive">{errors.email.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-foreground">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                <input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none ring-offset-background focus:border-primary focus:ring-2 focus:ring-ring/25"
-                  {...register('password')}
-                />
-              </div>
-              {errors.password && (
-                <p className="mt-1 text-xs text-destructive">{errors.password.message}</p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Signing in...
-                </>
-              ) : (
-                'Sign in'
-              )}
-            </button>
-          </form>
-
-          <div className="mt-5 rounded-lg border bg-muted/50 p-3 text-xs text-muted-foreground">
-            <div className="flex items-center justify-between gap-2">
-              <span>
-                Demo account: <code className="font-mono text-foreground">demo@studysphere.app</code>
-              </span>
-              <button
-                type="button"
-                onClick={fillDemoCredentials}
-                className="font-semibold text-primary hover:underline"
-              >
-                Fill demo
-              </button>
-            </div>
-          </div>
-
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            New to StudySphere?{' '}
-            <Link to="/register" className="font-semibold text-primary hover:underline">
-              Create an account
-            </Link>
-          </p>
         </div>
+
+        <div>
+          <Label htmlFor="login-password">Password</Label>
+          <div className="relative">
+            <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              className="pl-10 pr-10"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? 'login-pass-err' : undefined}
+              {...register('password')}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2.5 top-2 rounded-sm p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {errors.password && (
+            <p id="login-pass-err" className="mt-1.5 text-xs text-destructive">
+              {errors.password.message}
+            </p>
+          )}
+        </div>
+
+        <Button
+          type="submit"
+          variant="gradient"
+          size="lg"
+          disabled={isSubmitting}
+          className="w-full"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Signing in...
+            </>
+          ) : (
+            'Sign in'
+          )}
+        </Button>
+      </form>
+
+      <div className="mt-5 flex items-center justify-between gap-2 rounded-control border bg-muted/60 px-3.5 py-2.5 text-xs text-muted-foreground">
+        <span className="truncate">
+          Demo: <code className="font-mono text-foreground">demo@studysphere.app</code>
+        </span>
+        <button
+          type="button"
+          onClick={fillDemoCredentials}
+          className="shrink-0 font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          Fill demo
+        </button>
       </div>
-    </div>
+
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        New to StudySphere?{' '}
+        <Link to="/register" className="font-semibold text-primary hover:underline">
+          Create an account
+        </Link>
+      </p>
+    </AuthSplitLayout>
   );
 }
