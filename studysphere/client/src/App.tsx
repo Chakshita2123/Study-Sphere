@@ -10,6 +10,7 @@ import { AssignmentsPage } from './pages/AssignmentsPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
+import { NotesPage } from './pages/NotesPage';
 import { PlanMyDayPage } from './pages/PlanMyDayPage';
 import { ProductivityPage } from './pages/ProductivityPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -47,6 +48,7 @@ export default function App() {
                     <Route path="/plan" element={<PlanMyDayPage />} />
                     <Route path="/productivity" element={<ProductivityPage />} />
                     <Route path="/assistant" element={<AiAssistantPage />} />
+                    <Route path="/notes" element={<NotesPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                   </Route>
                 </Route>

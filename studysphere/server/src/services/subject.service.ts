@@ -8,6 +8,7 @@ import { TimetableModel } from '../models/Timetable';
 import { UserModel } from '../models/User';
 import { ApiError } from '../utils/ApiError';
 import type { CreateSubjectInput, UpdateSubjectInput } from '../validators/subject.validator';
+import { deleteNotesForSubject } from './note.service';
 
 export async function listSubjects(userId: string): Promise<SubjectDto[]> {
   const subjects = await SubjectModel.find({ userId }).sort({ name: 1 });
@@ -67,6 +68,7 @@ export async function deleteSubject(userId: string, subjectId: string): Promise<
     TimetableModel.deleteMany({ userId, subjectId }),
     ExamModel.deleteMany({ userId, subjectId }),
     StudySessionModel.deleteMany({ userId, subjectId }),
+    deleteNotesForSubject(userId, subjectId),
   ]);
 
   return { deleted: true };

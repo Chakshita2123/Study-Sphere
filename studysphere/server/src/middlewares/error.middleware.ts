@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import mongoose from 'mongoose';
+import multer from 'multer';
 import { ZodError } from 'zod';
 import type { ApiErrorDetail, ApiErrorResponse } from '@shared/types/api';
 import { env } from '../config/env';
@@ -20,6 +21,13 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     code = err.code;
     message = err.message;
     details = err.details;
+  } else if (err instanceof multer.MulterError) {
+    statusCode = 400;
+    code = 'UPLOAD_ERROR';
+    message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'PDF file exceeds the 10 MB size limit'
+        : err.message;
   } else if (err instanceof ZodError) {
     statusCode = 400;
     code = 'VALIDATION_ERROR';

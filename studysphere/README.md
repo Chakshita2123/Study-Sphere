@@ -19,6 +19,7 @@ StudySphere is an AI-powered academic productivity platform built for college st
 - **Timetable, Exams & Study Targets**: Weekly Mon–Sun class timetable with "Today" highlight, separate `Exam` tracking (`quiz`, `midsem`, `endsem`, weightage), and weekly study-hour targets.
 - **Productivity Tracker & Analytics**: Manual session logging, study streak tracking, 7/14/30-day Recharts daily and per-subject analytics, and unified history of manual + Plan My Day sessions.
 - **AI Study Assistant**: Topic explainer (Beginner / Intermediate / Exam Prep), lecture-note summarizer, and interactive MCQ + Short-Answer practice quiz generator.
+- **Notes Library**: Upload PDFs (10 MB limit, MIME + `%PDF-` magic-bytes verified), attach tags, search by title/tag/subject, and securely preview/download PDFs.
 
 ---
 
@@ -145,6 +146,7 @@ Open `http://localhost:5173` and click **Fill demo** on the Sign In page (`demo@
 - `GET /plans/today`, `GET /plans`, `POST /plans/generate`, `POST /plans/:id/replan`, `PATCH /plans/:id/blocks/:blockId`
 - `GET /sessions/analytics`, `GET|POST /sessions`, `DELETE /sessions/:id`
 - `POST /ai/explain`, `POST /ai/summarize`, `POST /ai/quiz`
+- `GET|POST /notes`, `GET /notes/:id/download`, `DELETE /notes/:id`
 
 ---
 

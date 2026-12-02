@@ -3,6 +3,7 @@ import {
   BookCheck,
   CalendarClock,
   CheckSquare,
+  FolderOpen,
   LayoutDashboard,
   Sparkles,
   UserCircle2,
@@ -68,6 +69,13 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'AI Assistant',
     shortLabel: 'AI',
     icon: Sparkles,
+    section: 'insights',
+  },
+  {
+    to: '/notes',
+    label: 'Notes Library',
+    shortLabel: 'Notes',
+    icon: FolderOpen,
     section: 'insights',
   },
   {

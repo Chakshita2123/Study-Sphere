@@ -10,6 +10,7 @@ import { authRouter } from './routes/auth.routes';
 import { dashboardRouter } from './routes/dashboard.routes';
 import { examRouter } from './routes/exam.routes';
 import { healthRouter } from './routes/health.routes';
+import { noteRouter } from './routes/note.routes';
 import { planRouter } from './routes/plan.routes';
 import { sessionRouter } from './routes/session.routes';
 import { subjectRouter } from './routes/subject.routes';
@@ -39,6 +40,7 @@ export function createApp() {
   app.use('/api/v1/plans', planRouter);
   app.use('/api/v1/sessions', sessionRouter);
   app.use('/api/v1/ai', aiRouter);
+  app.use('/api/v1/notes', noteRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -205,6 +205,18 @@ export interface AiQuizResult {
   shortAnswers: AiShortAnswerItem[];
 }
 
+export interface NoteDto {
+  id: string;
+  userId: string;
+  subjectId: string;
+  title: string;
+  tags: string[];
+  originalFileName: string;
+  fileSizeBytes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DashboardDto {
   todayDateKey: string;
   subjects: SubjectDto[];
