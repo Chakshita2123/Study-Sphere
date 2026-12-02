@@ -144,6 +144,27 @@ export interface WeeklyStudyDayPoint {
   hours: number;
 }
 
+export interface SubjectStudyBreakdown {
+  subjectId: string;
+  subjectName: string;
+  subjectCode: string;
+  color: string;
+  minutes: number;
+  hours: number;
+  weeklyTargetHours: number;
+}
+
+export interface SessionAnalyticsDto {
+  days: number;
+  totalMinutes: number;
+  totalHours: number;
+  todayHours: number;
+  dailyTargetHours: number;
+  streakDays: number;
+  dailySeries: WeeklyStudyDayPoint[];
+  perSubject: SubjectStudyBreakdown[];
+}
+
 export interface DashboardDto {
   todayDateKey: string;
   subjects: SubjectDto[];

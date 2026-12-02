@@ -10,6 +10,7 @@ import { dashboardRouter } from './routes/dashboard.routes';
 import { examRouter } from './routes/exam.routes';
 import { healthRouter } from './routes/health.routes';
 import { planRouter } from './routes/plan.routes';
+import { sessionRouter } from './routes/session.routes';
 import { subjectRouter } from './routes/subject.routes';
 import { timetableRouter } from './routes/timetable.routes';
 
@@ -34,6 +35,7 @@ export function createApp() {
   app.use('/api/v1/timetable', timetableRouter);
   app.use('/api/v1/exams', examRouter);
   app.use('/api/v1/plans', planRouter);
+  app.use('/api/v1/sessions', sessionRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
