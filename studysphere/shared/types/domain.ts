@@ -165,6 +165,46 @@ export interface SessionAnalyticsDto {
   perSubject: SubjectStudyBreakdown[];
 }
 
+export interface AiExplainResult {
+  topic: string;
+  subjectName?: string;
+  explanation: string;
+  keyPoints: string[];
+  example?: string;
+  commonMistake?: string;
+}
+
+export interface AiSummarizeResult {
+  summary: string;
+  keyTakeaways: string[];
+  termsToRemember: Array<{
+    term: string;
+    definition: string;
+  }>;
+}
+
+export interface AiMcqItem {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface AiShortAnswerItem {
+  id: string;
+  question: string;
+  sampleAnswer: string;
+  keyPoints: string[];
+}
+
+export interface AiQuizResult {
+  subjectName: string;
+  topic?: string;
+  mcqs: AiMcqItem[];
+  shortAnswers: AiShortAnswerItem[];
+}
+
 export interface DashboardDto {
   todayDateKey: string;
   subjects: SubjectDto[];

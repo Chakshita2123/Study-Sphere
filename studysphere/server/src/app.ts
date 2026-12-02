@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
+import { aiRouter } from './routes/ai.routes';
 import { assignmentRouter } from './routes/assignment.routes';
 import { attendanceRouter } from './routes/attendance.routes';
 import { authRouter } from './routes/auth.routes';
@@ -36,6 +37,7 @@ export function createApp() {
   app.use('/api/v1/exams', examRouter);
   app.use('/api/v1/plans', planRouter);
   app.use('/api/v1/sessions', sessionRouter);
+  app.use('/api/v1/ai', aiRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

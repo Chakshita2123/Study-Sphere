@@ -1,16 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { ProtectedRoute, PublicOnlyRoute } from './components/layout/ProtectedRoute';
 import { ToastProvider } from './components/ui/toast';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { AiAssistantPage } from './pages/AiAssistantPage';
 import { AssignmentsPage } from './pages/AssignmentsPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
-import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { PlanMyDayPage } from './pages/PlanMyDayPage';
 import { ProductivityPage } from './pages/ProductivityPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -47,16 +46,7 @@ export default function App() {
                     <Route path="/timetable" element={<TimetablePage />} />
                     <Route path="/plan" element={<PlanMyDayPage />} />
                     <Route path="/productivity" element={<ProductivityPage />} />
-                    <Route
-                      path="/assistant"
-                      element={
-                        <ModulePlaceholderPage
-                          title="AI Study Assistant"
-                          description="Explain concepts, summarize notes, and generate practice quizzes."
-                          icon={Sparkles}
-                        />
-                      }
-                    />
+                    <Route path="/assistant" element={<AiAssistantPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                   </Route>
                 </Route>
