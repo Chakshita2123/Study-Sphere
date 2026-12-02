@@ -1,4 +1,5 @@
 import type { SubjectDto } from '@shared/types/domain';
+import { AssignmentModel } from '../models/Assignment';
 import { AttendanceModel } from '../models/Attendance';
 import { SubjectModel, toSubjectDto } from '../models/Subject';
 import { UserModel } from '../models/User';
@@ -57,7 +58,10 @@ export async function deleteSubject(userId: string, subjectId: string): Promise<
     throw ApiError.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
   }
 
-  await AttendanceModel.deleteMany({ userId, subjectId });
+  await Promise.all([
+    AttendanceModel.deleteMany({ userId, subjectId }),
+    AssignmentModel.deleteMany({ userId, subjectId }),
+  ]);
 
   return { deleted: true };
 }

@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BarChart3,
   CalendarClock,
-  CheckSquare,
   LayoutDashboard,
   Sparkles,
   Wand2,
@@ -13,6 +12,7 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/layout/ProtectedRo
 import { ToastProvider } from './components/ui/toast';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { AssignmentsPage } from './pages/AssignmentsPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
@@ -54,16 +54,7 @@ export default function App() {
                       }
                     />
                     <Route path="/attendance" element={<AttendancePage />} />
-                    <Route
-                      path="/assignments"
-                      element={
-                        <ModulePlaceholderPage
-                          title="Assignment Manager"
-                          description="Manage coursework deadlines, priorities, estimated study hours, and status."
-                          icon={CheckSquare}
-                        />
-                      }
-                    />
+                    <Route path="/assignments" element={<AssignmentsPage />} />
                     <Route
                       path="/timetable"
                       element={
