@@ -8,7 +8,10 @@ import {
   CheckCircle2,
   Clock,
   Flame,
+  GraduationCap,
+  MapPin,
   Plus,
+  Sparkles,
   Wand2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -21,18 +24,65 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { SubjectDto } from '@shared/types/domain';
+import type { SubjectAttendanceSummary, SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
 import { dashboardKeys, getDashboardApi } from '../api/dashboard.api';
 import { planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Card, CardContent } from '../components/ui/card';
 import { EmptyState } from '../components/ui/empty-state';
-import { CardSkeleton } from '../components/ui/skeleton';
+import { PriorityBadge } from '../components/ui/priority-badge';
+import { ProgressRing, type ProgressRingTone } from '../components/ui/progress-ring';
+import { SectionCard } from '../components/ui/section-card';
+import { SkeletonCard } from '../components/ui/skeleton-card';
+import { StatCard } from '../components/ui/stat-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
+
+function getGreetingByHour(timeZone: string): string {
+  const hourStr = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    hourCycle: 'h23',
+  }).format(new Date());
+  const hour = Number(hourStr);
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  if (hour >= 17 && hour < 22) return 'Good evening';
+  return 'Burning the midnight oil';
+}
+
+function getAttendanceRingTone(item: SubjectAttendanceSummary): ProgressRingTone {
+  if (item.totalHeld === 0) return 'brand';
+  if (item.isBelowTarget) {
+    return item.targetPercentage - item.percentage > 6 ? 'danger' : 'warning';
+  }
+  return item.classesCanMiss === 0 ? 'warning' : 'success';
+}
+
+function getDeadlineUrgency(
+  dueIso: string,
+  isOverdue: boolean,
+  timeZone: string,
+): { label: string; badgeVariant: 'destructive' | 'warning' | 'info' | 'secondary' } {
+  if (isOverdue) {
+    return { label: 'Overdue', badgeVariant: 'destructive' };
+  }
+  const nowKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+  const dueKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(dueIso));
+  const [ny = 1970, nm = 1, nd = 1] = nowKey.split('-').map(Number);
+  const [dy = 1970, dm = 1, dd = 1] = dueKey.split('-').map(Number);
+  const diffDays = Math.round(
+    (Date.UTC(dy, dm - 1, dd) - Date.UTC(ny, nm - 1, nd)) / 86_400_000,
+  );
+
+  if (diffDays <= 0) return { label: 'Due today', badgeVariant: 'warning' };
+  if (diffDays === 1) return { label: 'Tomorrow', badgeVariant: 'warning' };
+  if (diffDays <= 7) return { label: `In ${diffDays}d`, badgeVariant: 'info' };
+  return { label: `In ${diffDays}d`, badgeVariant: 'secondary' };
+}
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -55,14 +105,14 @@ export function DashboardPage() {
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
       toast({
         variant: 'success',
-        title: 'Study block completed',
-        description: 'Added to your weekly study hours.',
+        title: 'Block completed',
+        description: 'Focus time added to your weekly study tracker.',
       });
     },
     onError: (err) => {
       toast({
         variant: 'error',
-        title: 'Could not update block',
+        title: 'Could not complete block',
         description: err instanceof ApiClientError ? err.message : 'Please try again.',
       });
     },
@@ -76,18 +126,27 @@ export function DashboardPage() {
     return map;
   }, [data?.subjects]);
 
+  const greeting = getGreetingByHour(timeZone);
+  const todayReadable = new Intl.DateTimeFormat('en-IN', {
+    timeZone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date());
+
   if (dashboardQuery.isLoading) {
     return (
       <div className="space-y-6">
+        <SkeletonCard lines={2} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
         </div>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <CardSkeleton />
-          <CardSkeleton />
+          <SkeletonCard lines={4} />
+          <SkeletonCard lines={4} />
         </div>
       </div>
     );
@@ -97,9 +156,13 @@ export function DashboardPage() {
     return (
       <EmptyState
         icon={AlertCircle}
-        title="Could not load dashboard"
-        description="Check your connection and try refreshing your workspace."
-        action={<Button onClick={() => void dashboardQuery.refetch()}>Retry</Button>}
+        title="Could not load your dashboard"
+        description="Make sure the backend server is running and try again."
+        action={
+          <Button onClick={() => void dashboardQuery.refetch()}>
+            Retry loading
+          </Button>
+        }
       />
     );
   }
@@ -108,330 +171,447 @@ export function DashboardPage() {
   const planStudyBlocks = data.todayPlan?.blocks.filter((b) => b.type === 'study') ?? [];
   const planDoneCount = planStudyBlocks.filter((b) => b.status === 'done').length;
 
+  // Top 3 priorities for the Today hero
+  const topPriorities =
+    planStudyBlocks.length > 0
+      ? planStudyBlocks.slice(0, 3).map((b) => ({
+          id: b.blockId,
+          label: b.title,
+          meta: `${b.startTime} · ${b.durationMinutes}m`,
+          done: b.status === 'done',
+        }))
+      : data.upcomingDeadlines.slice(0, 3).map((a) => ({
+          id: a.id,
+          label: a.title,
+          meta: a.isOverdue ? 'Overdue' : `Est. ${a.estimatedHours}h`,
+          done: false,
+        }));
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">
-            Welcome back, {user?.name?.split(' ')[0] || 'Student'}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {user?.college ? `${user.college}` : 'StudySphere'}
-            {user?.semester ? ` · ${user.semester}` : ''} · One Campus. One Dashboard.
-          </p>
-        </div>
+    <div className="space-y-8">
+      {/* "Today" Hero */}
+      <Card className="relative overflow-hidden border bg-card shadow-orbit-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-primary/15"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 right-20 h-56 w-56 rounded-full border border-teal-brand/15"
+        />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to="/attendance">
-            <Button variant="outline" size="sm">
-              <Plus className="h-4 w-4" />
-              Subjects & Attendance
-            </Button>
-          </Link>
-          <Link to="/plan">
-            <Button size="sm">
-              <Wand2 className="h-4 w-4" />
-              Plan My Day
-            </Button>
-          </Link>
-        </div>
-      </div>
-
-      {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Attendance
-              </p>
-              <BookCheck className="h-4 w-4 text-primary" />
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">
-              {data.attendance.overall.totalHeld > 0
-                ? `${data.attendance.overall.percentage}%`
-                : '—'}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {data.attendance.overall.subjectsBelowTarget > 0 ? (
-                <span className="font-medium text-destructive">
-                  {data.attendance.overall.subjectsBelowTarget} subject
-                  {data.attendance.overall.subjectsBelowTarget === 1 ? '' : 's'} below target
-                </span>
-              ) : (
-                'All subjects on target'
+        <CardContent className="relative grid grid-cols-1 gap-6 p-6 lg:grid-cols-12 lg:items-center lg:p-8">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="default" className="gap-1.5">
+                <Sparkles className="h-3 w-3" />
+                {todayReadable}
+              </Badge>
+              {user?.semester && (
+                <Badge variant="secondary">{user.semester}</Badge>
               )}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Open Deadlines
-              </p>
-              <AlertCircle
-                className={cn(
-                  'h-4 w-4',
-                  overdueCount > 0 ? 'text-destructive' : 'text-primary',
-                )}
-              />
             </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">
-              {data.upcomingDeadlines.length}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {overdueCount > 0 ? (
-                <span className="font-medium text-destructive">{overdueCount} overdue</span>
-              ) : (
-                `${data.upcomingExams.length} upcoming exam${
-                  data.upcomingExams.length === 1 ? '' : 's'
-                }`
-              )}
-            </p>
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Today&apos;s Classes
-              </p>
-              <CalendarClock className="h-4 w-4 text-primary" />
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">{data.todayTimetable.length}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {data.todayTimetable[0]
-                ? `Next starts at ${data.todayTimetable[0].startTime}`
-                : 'No classes scheduled today'}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Weekly Focus
-              </p>
-              <Flame className="h-4 w-4 text-amber-500" />
-            </div>
-            <p className="mt-2 text-3xl font-bold tabular-nums">{data.weeklyTotalHours}h</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {data.todayLoggedHours}h logged today (target {user?.dailyStudyTargetHours ?? 4}h)
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Main Row: Weekly Study Hours + Today's Plan */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <div>
-              <CardTitle>Weekly Study Hours</CardTitle>
-              <CardDescription>Hours logged across the last 7 days</CardDescription>
-            </div>
-            <Link to="/productivity" className="text-xs font-semibold text-primary hover:underline">
-              Full analytics →
-            </Link>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={data.weeklyStudyHours}
-                  margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                  <XAxis
-                    dataKey="label"
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }}
-                    unit="h"
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'hsl(var(--muted) / 0.5)' }}
-                    contentStyle={{
-                      backgroundColor: 'hsl(var(--card))',
-                      borderColor: 'hsl(var(--border))',
-                      borderRadius: '0.75rem',
-                      color: 'hsl(var(--card-foreground))',
-                      fontSize: '12px',
-                    }}
-                    formatter={(value) => [`${String(value ?? 0)} hrs`, 'Studied']}
-                  />
-                  <Bar
-                    dataKey="hours"
-                    fill="hsl(var(--primary))"
-                    radius={[8, 8, 0, 0]}
-                    maxBarSize={44}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-5">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle>Today&apos;s Study Plan</CardTitle>
-              <CardDescription>
+              <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+                {greeting}, {user?.name?.split(' ')[0] || 'Student'}
+              </h1>
+              <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
                 {data.todayPlan
-                  ? `${planDoneCount}/${planStudyBlocks.length} study blocks completed`
-                  : 'No plan generated yet today'}
-              </CardDescription>
+                  ? `You have completed ${planDoneCount} of ${planStudyBlocks.length} planned study blocks today.`
+                  : 'Your day orbits around what matters most. Generate a personalized schedule in one click.'}
+              </p>
             </div>
-            <Link to="/plan" className="text-xs font-semibold text-primary hover:underline">
-              {data.todayPlan ? 'Open planner →' : 'Generate →'}
-            </Link>
-          </CardHeader>
-          <CardContent>
-            {!data.todayPlan || data.todayPlan.blocks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center">
-                <Wand2 className="mb-2 h-6 w-6 text-primary" />
-                <p className="text-sm font-medium">Ready to plan your day?</p>
-                <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                  Let StudySphere rank deadlines, exams, and low attendance automatically.
-                </p>
-                <Link to="/plan" className="mt-4">
-                  <Button size="sm">Build Today&apos;s Plan</Button>
-                </Link>
-              </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link to="/plan">
+                <Button variant="gradient" size="lg">
+                  <Wand2 className="h-4 w-4" />
+                  Plan My Day
+                </Button>
+              </Link>
+              <Link to="/attendance">
+                <Button variant="outline" size="lg">
+                  <Plus className="h-4 w-4" />
+                  Mark Attendance
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          {/* Top 3 Priorities Panel */}
+          <div className="rounded-card border bg-background/80 p-4 backdrop-blur-sm lg:col-span-5">
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Top 3 Priorities Today
+              </p>
+              <Link
+                to={planStudyBlocks.length > 0 ? '/plan' : '/assignments'}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                View →
+              </Link>
+            </div>
+
+            {topPriorities.length === 0 ? (
+              <p className="py-4 text-xs text-muted-foreground">
+                Add subjects and assignments or generate today&apos;s plan to surface your top
+                priorities.
+              </p>
             ) : (
-              <div className="space-y-2.5">
-                {data.todayPlan.blocks
-                  .filter((b) => b.type === 'study')
-                  .slice(0, 4)
-                  .map((block) => {
-                    const isDone = block.status === 'done';
-                    return (
-                      <div
-                        key={block.blockId}
+              <ol className="space-y-2.5">
+                {topPriorities.map((item, idx) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 rounded-control border bg-card px-3 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
                         className={cn(
-                          'flex items-center justify-between gap-2 rounded-xl border p-3',
-                          isDone && 'border-emerald-500/35 bg-emerald-500/5',
+                          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
+                          item.done
+                            ? 'bg-success/15 text-success'
+                            : 'bg-primary/10 text-primary',
                         )}
                       >
-                        <div className="min-w-0">
-                          <p className="font-mono text-[11px] text-muted-foreground">
-                            {block.startTime}–{block.endTime} · {block.durationMinutes}m
-                          </p>
-                          <p
-                            className={cn(
-                              'truncate text-sm font-medium',
-                              isDone && 'line-through text-muted-foreground',
-                            )}
-                          >
-                            {block.title}
-                          </p>
-                        </div>
-
-                        {isDone ? (
-                          <Badge variant="success">Done</Badge>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={markBlockDoneMutation.isPending}
-                            onClick={() =>
-                              markBlockDoneMutation.mutate({
-                                planId: data.todayPlan!.id,
-                                blockId: block.blockId,
-                              })
-                            }
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Done
-                          </Button>
+                        {item.done ? '✓' : idx + 1}
+                      </span>
+                      <span
+                        className={cn(
+                          'truncate text-sm font-medium',
+                          item.done && 'line-through text-muted-foreground',
                         )}
-                      </div>
-                    );
-                  })}
-              </div>
+                      >
+                        {item.label}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {item.meta}
+                    </span>
+                  </li>
+                ))}
+              </ol>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Stat Cards Row */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Overall Attendance"
+          value={
+            data.attendance.overall.totalHeld > 0
+              ? `${data.attendance.overall.percentage}%`
+              : '—'
+          }
+          helper={
+            data.attendance.overall.subjectsBelowTarget > 0
+              ? `${data.attendance.overall.subjectsBelowTarget} subject${
+                  data.attendance.overall.subjectsBelowTarget === 1 ? '' : 's'
+                } below target`
+              : `${data.attendance.overall.attended}/${data.attendance.overall.totalHeld} classes attended`
+          }
+          icon={BookCheck}
+          tone={data.attendance.overall.subjectsBelowTarget > 0 ? 'danger' : 'success'}
+        />
+
+        <StatCard
+          label="Upcoming Deadlines"
+          value={data.upcomingDeadlines.length}
+          helper={
+            overdueCount > 0
+              ? `${overdueCount} overdue assignment${overdueCount === 1 ? '' : 's'}`
+              : `${data.upcomingExams.length} upcoming exam${
+                  data.upcomingExams.length === 1 ? '' : 's'
+                }`
+          }
+          icon={AlertCircle}
+          tone={overdueCount > 0 ? 'warning' : 'default'}
+        />
+
+        <StatCard
+          label="Today's Classes"
+          value={data.todayTimetable.length}
+          helper={
+            data.todayTimetable[0]
+              ? `Next class at ${data.todayTimetable[0].startTime}`
+              : 'No lectures scheduled today'
+          }
+          icon={CalendarClock}
+          tone="info"
+        />
+
+        <StatCard
+          label="Weekly Study Hours"
+          value={`${data.weeklyTotalHours}h`}
+          helper={`${data.todayLoggedHours}h today · Target ${user?.dailyStudyTargetHours ?? 4}h/day`}
+          icon={Flame}
+          tone="default"
+        />
       </div>
 
-      {/* Bottom Row: Attendance + Deadlines + Today's Timetable */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Attendance Summary */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <CardTitle>Attendance Health</CardTitle>
-            <Link to="/attendance" className="text-xs font-semibold text-primary hover:underline">
-              Manage →
-            </Link>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {data.attendance.subjects.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
-                Add subjects in Attendance to track class percentages.
-              </p>
-            ) : (
-              data.attendance.subjects.slice(0, 5).map((item) => (
-                <div key={item.subjectId} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="truncate font-medium">
-                      {item.subjectCode} · {item.subjectName}
-                    </span>
-                    <span
-                      className={cn(
-                        'font-semibold tabular-nums',
-                        item.totalHeld > 0 && item.isBelowTarget
+      {/* Attendance Rings Row */}
+      <SectionCard
+        title="Subject Attendance Orbit"
+        description="Color-coded against your target percentage per subject."
+        action={
+          <Link to="/attendance" className="text-xs font-semibold text-primary hover:underline">
+            Manage attendance →
+          </Link>
+        }
+      >
+        {data.attendance.subjects.length === 0 ? (
+          <EmptyState
+            icon={GraduationCap}
+            title="No subjects tracked yet"
+            description="Add your semester subjects to see attendance rings and safe-bunk counts."
+            action={
+              <Link to="/attendance">
+                <Button size="sm">Add First Subject</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+            {data.attendance.subjects.map((item) => {
+              const tone = getAttendanceRingTone(item);
+              return (
+                <Link
+                  key={item.subjectId}
+                  to="/attendance"
+                  className="group flex flex-col items-center rounded-card border bg-background/60 p-4 text-center transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-orbit-sm"
+                >
+                  <ProgressRing
+                    value={item.totalHeld === 0 ? 0 : item.percentage}
+                    tone={tone}
+                    label={item.totalHeld === 0 ? '—' : `${Math.round(item.percentage)}%`}
+                    sublabel={item.subjectCode}
+                  />
+                  <p className="mt-3 line-clamp-1 text-sm font-semibold text-foreground">
+                    {item.subjectName}
+                  </p>
+                  <p
+                    className={cn(
+                      'mt-1 text-xs font-medium',
+                      item.totalHeld === 0
+                        ? 'text-muted-foreground'
+                        : item.isBelowTarget
                           ? 'text-destructive'
-                          : 'text-foreground',
-                      )}
-                    >
-                      {item.totalHeld > 0 ? `${item.percentage}%` : '—'}
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={cn(
-                        'h-full rounded-full',
-                        item.totalHeld === 0
-                          ? 'bg-muted-foreground/30'
-                          : item.isBelowTarget
-                            ? 'bg-destructive'
-                            : 'bg-emerald-500',
-                      )}
-                      style={{ width: `${Math.min(100, item.percentage)}%` }}
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                          : 'text-success',
+                    )}
+                  >
+                    {item.totalHeld === 0
+                      ? 'No logs yet'
+                      : item.isBelowTarget
+                        ? item.classesMustAttend === -1
+                          ? '100% unreachable'
+                          : `Attend next ${item.classesMustAttend}`
+                        : `Can miss ${item.classesCanMiss}`}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </SectionCard>
 
-        {/* Upcoming Deadlines */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <CardTitle>Upcoming Deadlines</CardTitle>
-            <Link to="/assignments" className="text-xs font-semibold text-primary hover:underline">
-              View all →
+      {/* Main Analytics + Today's Plan */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <SectionCard
+          title="Weekly Study Hours"
+          description={`Total ${data.weeklyTotalHours}h focused over the last 7 days`}
+          action={
+            <Link
+              to="/productivity"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Productivity →
             </Link>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            {data.upcomingDeadlines.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
-                All caught up! No pending assignments.
-              </p>
-            ) : (
-              data.upcomingDeadlines.slice(0, 5).map((asg) => {
+          }
+          className="lg:col-span-7"
+        >
+          <div
+            className="h-64 w-full"
+            role="img"
+            aria-label={`Weekly study hours bar chart totaling ${data.weeklyTotalHours} hours over the past 7 days`}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={data.weeklyStudyHours}
+                margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="orbitBarGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#14B8A6" />
+                    <stop offset="100%" stopColor="#4F46E5" />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="rgb(var(--orbit-border))"
+                />
+                <XAxis
+                  dataKey="label"
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 12, fill: 'rgb(var(--orbit-muted))' }}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 12, fill: 'rgb(var(--orbit-muted))' }}
+                  unit="h"
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgb(var(--orbit-muted-surface) / 0.6)' }}
+                  contentStyle={{
+                    backgroundColor: 'rgb(var(--orbit-surface))',
+                    borderColor: 'rgb(var(--orbit-border))',
+                    borderRadius: '12px',
+                    color: 'rgb(var(--orbit-text))',
+                    fontSize: '12px',
+                    boxShadow: 'var(--orbit-shadow-sm)',
+                  }}
+                  formatter={(value) => [`${String(value ?? 0)} hrs`, 'Focused']}
+                />
+                <Bar
+                  dataKey="hours"
+                  fill="url(#orbitBarGrad)"
+                  radius={[8, 8, 0, 0]}
+                  maxBarSize={42}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="sr-only">
+            {data.weeklyStudyHours.map((d) => `${d.label}: ${d.hours} hours`).join(', ')}
+          </p>
+        </SectionCard>
+
+        <SectionCard
+          title="Today's Study Plan"
+          description={
+            data.todayPlan
+              ? `${planDoneCount}/${planStudyBlocks.length} study blocks completed`
+              : 'Not generated yet today'
+          }
+          action={
+            <Link to="/plan" className="text-xs font-semibold text-primary hover:underline">
+              Open planner →
+            </Link>
+          }
+          className="lg:col-span-5"
+        >
+          {!data.todayPlan || planStudyBlocks.length === 0 ? (
+            <EmptyState
+              icon={Wand2}
+              title="No schedule generated yet"
+              description="Turn your deadlines and attendance priorities into realistic time blocks."
+              action={
+                <Link to="/plan">
+                  <Button variant="gradient" size="sm">
+                    <Wand2 className="h-3.5 w-3.5" />
+                    Generate Plan
+                  </Button>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {planStudyBlocks.slice(0, 4).map((block) => {
+                const isDone = block.status === 'done';
+                const subj = block.subjectId ? subjectMap.get(block.subjectId) : undefined;
+                return (
+                  <div
+                    key={block.blockId}
+                    className={cn(
+                      'flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3 transition-colors',
+                      isDone && 'border-success/35 bg-success/5',
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        {subj && (
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: subj.color }}
+                          />
+                        )}
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {block.startTime}–{block.endTime} · {block.durationMinutes}m
+                        </span>
+                      </div>
+                      <p
+                        className={cn(
+                          'mt-0.5 truncate text-sm font-medium',
+                          isDone && 'line-through text-muted-foreground',
+                        )}
+                      >
+                        {block.title}
+                      </p>
+                    </div>
+
+                    {isDone ? (
+                      <Badge variant="success">Done</Badge>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={markBlockDoneMutation.isPending}
+                        onClick={() =>
+                          markBlockDoneMutation.mutate({
+                            planId: data.todayPlan!.id,
+                            blockId: block.blockId,
+                          })
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Done
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* Upcoming Deadlines & Today's Timetable */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <SectionCard
+          title="Upcoming Deadlines"
+          description="Color-coded by urgency across your semester coursework."
+          action={
+            <Link
+              to="/assignments"
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              All assignments →
+            </Link>
+          }
+          className="lg:col-span-7"
+        >
+          {data.upcomingDeadlines.length === 0 ? (
+            <EmptyState
+              icon={CheckCircle2}
+              title="All assignments completed"
+              description="Enjoy the breathing room, or add upcoming coursework to stay ahead."
+              action={
+                <Link to="/assignments">
+                  <Button variant="outline" size="sm">
+                    Go to Assignments
+                  </Button>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {data.upcomingDeadlines.map((asg) => {
                 const subj = subjectMap.get(asg.subjectId);
+                const urgency = getDeadlineUrgency(asg.dueDate, asg.isOverdue, timeZone);
                 const formatted = new Intl.DateTimeFormat('en-IN', {
                   timeZone,
                   month: 'short',
@@ -442,77 +622,100 @@ export function DashboardPage() {
                   <div
                     key={asg.id}
                     className={cn(
-                      'flex items-center justify-between gap-2 rounded-xl border p-2.5',
-                      asg.isOverdue && 'border-destructive/40 bg-destructive/5',
+                      'flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5',
+                      asg.isOverdue && 'border-destructive/35 bg-destructive/5',
                     )}
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{asg.title}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {subj?.code ?? 'Subject'} · Due {formatted}
-                      </p>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {subj && (
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: subj.color }}
+                          />
+                        )}
+                        <span className="text-xs font-semibold text-muted-foreground">
+                          {subj?.code ?? 'Course'}
+                        </span>
+                        <PriorityBadge priority={asg.priority} overdue={asg.isOverdue} />
+                      </div>
+                      <p className="truncate text-sm font-semibold">{asg.title}</p>
                     </div>
-                    <Badge variant={asg.isOverdue ? 'destructive' : 'secondary'}>
-                      {asg.isOverdue ? 'Overdue' : asg.priority}
-                    </Badge>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={urgency.badgeVariant}>{urgency.label}</Badge>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {formatted}
+                      </span>
+                    </div>
                   </div>
                 );
-              })
-            )}
-          </CardContent>
-        </Card>
+              })}
+            </div>
+          )}
+        </SectionCard>
 
-        {/* Today's Timetable */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <CardTitle>Today&apos;s Timetable</CardTitle>
+        <SectionCard
+          title="Today's Timetable"
+          description="Classes scheduled for today in your timezone."
+          action={
             <Link to="/timetable" className="text-xs font-semibold text-primary hover:underline">
-              Schedule →
+              Full week →
             </Link>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            {data.todayTimetable.length === 0 ? (
-              <div className="py-6 text-center">
-                <p className="text-xs text-muted-foreground">No classes scheduled today.</p>
-                <Link
-                  to="/timetable"
-                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                >
-                  Configure timetable <ArrowRight className="h-3 w-3" />
+          }
+          className="lg:col-span-5"
+        >
+          {data.todayTimetable.length === 0 ? (
+            <EmptyState
+              icon={CalendarClock}
+              title="No classes today"
+              description="Configure your weekly timetable to see lectures and labs here."
+              action={
+                <Link to="/timetable">
+                  <Button variant="outline" size="sm">
+                    Open Timetable <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
                 </Link>
-              </div>
-            ) : (
-              data.todayTimetable.map((slot) => {
+              }
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {data.todayTimetable.map((slot) => {
                 const subj = subjectMap.get(slot.subjectId);
                 return (
                   <div
                     key={slot.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border p-2.5"
+                    className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5"
                   >
-                    <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: subj?.color ?? '#6366f1' }}
+                        className="h-9 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: subj?.color ?? '#4F46E5' }}
                       />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
-                          {subj ? `${subj.code} · ${subj.name}` : 'Class'}
+                        <p className="truncate text-sm font-semibold">
+                          {subj ? `${subj.code} · ${subj.name}` : 'Lecture'}
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          {slot.room ? `Room ${slot.room}` : 'Campus'}
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <MapPin className="h-3 w-3" />
+                          {slot.room || 'Campus'}
                         </p>
                       </div>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      {slot.startTime}
-                    </span>
+
+                    <div className="shrink-0 text-right font-mono text-xs">
+                      <p className="flex items-center gap-1 font-semibold text-foreground">
+                        <Clock className="h-3 w-3 text-primary" />
+                        {slot.startTime}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">to {slot.endTime}</p>
+                    </div>
                   </div>
                 );
-              })
-            )}
-          </CardContent>
-        </Card>
+              })}
+            </div>
+          )}
+        </SectionCard>
       </div>
     </div>
   );
