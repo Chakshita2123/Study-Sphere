@@ -3,7 +3,6 @@ import {
   BarChart3,
   LayoutDashboard,
   Sparkles,
-  Wand2,
 } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
@@ -15,6 +14,7 @@ import { AssignmentsPage } from './pages/AssignmentsPage';
 import { AttendancePage } from './pages/AttendancePage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
+import { PlanMyDayPage } from './pages/PlanMyDayPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
 import { TimetablePage } from './pages/TimetablePage';
@@ -56,16 +56,7 @@ export default function App() {
                     <Route path="/attendance" element={<AttendancePage />} />
                     <Route path="/assignments" element={<AssignmentsPage />} />
                     <Route path="/timetable" element={<TimetablePage />} />
-                    <Route
-                      path="/plan"
-                      element={
-                        <ModulePlaceholderPage
-                          title="Plan My Day"
-                          description="Hybrid deterministic + Gemini day planner with adaptive re-planning."
-                          icon={Wand2}
-                        />
-                      }
-                    />
+                    <Route path="/plan" element={<PlanMyDayPage />} />
                     <Route
                       path="/productivity"
                       element={

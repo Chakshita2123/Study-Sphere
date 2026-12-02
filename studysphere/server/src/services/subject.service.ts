@@ -2,6 +2,7 @@ import type { SubjectDto } from '@shared/types/domain';
 import { AssignmentModel } from '../models/Assignment';
 import { AttendanceModel } from '../models/Attendance';
 import { ExamModel } from '../models/Exam';
+import { StudySessionModel } from '../models/StudySession';
 import { SubjectModel, toSubjectDto } from '../models/Subject';
 import { TimetableModel } from '../models/Timetable';
 import { UserModel } from '../models/User';
@@ -65,6 +66,7 @@ export async function deleteSubject(userId: string, subjectId: string): Promise<
     AssignmentModel.deleteMany({ userId, subjectId }),
     TimetableModel.deleteMany({ userId, subjectId }),
     ExamModel.deleteMany({ userId, subjectId }),
+    StudySessionModel.deleteMany({ userId, subjectId }),
   ]);
 
   return { deleted: true };
