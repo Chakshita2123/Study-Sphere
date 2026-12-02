@@ -136,3 +136,31 @@ export interface StudySessionDto {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface WeeklyStudyDayPoint {
+  dateKey: string;
+  label: string;
+  minutes: number;
+  hours: number;
+}
+
+export interface DashboardDto {
+  todayDateKey: string;
+  subjects: SubjectDto[];
+  attendance: {
+    overall: {
+      attended: number;
+      totalHeld: number;
+      percentage: number;
+      subjectsBelowTarget: number;
+    };
+    subjects: SubjectAttendanceSummary[];
+  };
+  upcomingDeadlines: AssignmentDto[];
+  upcomingExams: ExamDto[];
+  todayTimetable: TimetableSlotDto[];
+  todayPlan: StudyPlanDto | null;
+  weeklyStudyHours: WeeklyStudyDayPoint[];
+  weeklyTotalHours: number;
+  todayLoggedHours: number;
+}

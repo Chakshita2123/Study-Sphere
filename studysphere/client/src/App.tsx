@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BarChart3,
-  LayoutDashboard,
   Sparkles,
 } from 'lucide-react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
@@ -12,6 +11,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AssignmentsPage } from './pages/AssignmentsPage';
 import { AttendancePage } from './pages/AttendancePage';
+import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { PlanMyDayPage } from './pages/PlanMyDayPage';
@@ -43,16 +43,7 @@ export default function App() {
 
                 <Route element={<ProtectedRoute />}>
                   <Route element={<AppShell />}>
-                    <Route
-                      path="/dashboard"
-                      element={
-                        <ModulePlaceholderPage
-                          title="Dashboard"
-                          description="Attendance overview, upcoming deadlines, today's classes, study plan, and weekly hours."
-                          icon={LayoutDashboard}
-                        />
-                      }
-                    />
+                    <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/attendance" element={<AttendancePage />} />
                     <Route path="/assignments" element={<AssignmentsPage />} />
                     <Route path="/timetable" element={<TimetablePage />} />

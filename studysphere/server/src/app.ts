@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import { assignmentRouter } from './routes/assignment.routes';
 import { attendanceRouter } from './routes/attendance.routes';
 import { authRouter } from './routes/auth.routes';
+import { dashboardRouter } from './routes/dashboard.routes';
 import { examRouter } from './routes/exam.routes';
 import { healthRouter } from './routes/health.routes';
 import { planRouter } from './routes/plan.routes';
@@ -26,6 +27,7 @@ export function createApp() {
 
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/dashboard', dashboardRouter);
   app.use('/api/v1/subjects', subjectRouter);
   app.use('/api/v1/attendance', attendanceRouter);
   app.use('/api/v1/assignments', assignmentRouter);
