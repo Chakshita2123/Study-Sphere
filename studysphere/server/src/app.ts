@@ -6,8 +6,10 @@ import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import { assignmentRouter } from './routes/assignment.routes';
 import { attendanceRouter } from './routes/attendance.routes';
 import { authRouter } from './routes/auth.routes';
+import { examRouter } from './routes/exam.routes';
 import { healthRouter } from './routes/health.routes';
 import { subjectRouter } from './routes/subject.routes';
+import { timetableRouter } from './routes/timetable.routes';
 
 export function createApp() {
   const app = express();
@@ -26,6 +28,8 @@ export function createApp() {
   app.use('/api/v1/subjects', subjectRouter);
   app.use('/api/v1/attendance', attendanceRouter);
   app.use('/api/v1/assignments', assignmentRouter);
+  app.use('/api/v1/timetable', timetableRouter);
+  app.use('/api/v1/exams', examRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

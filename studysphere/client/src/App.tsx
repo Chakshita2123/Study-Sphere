@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BarChart3,
-  CalendarClock,
   LayoutDashboard,
   Sparkles,
   Wand2,
@@ -18,6 +17,7 @@ import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage } from './pages/RegisterPage';
+import { TimetablePage } from './pages/TimetablePage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,16 +55,7 @@ export default function App() {
                     />
                     <Route path="/attendance" element={<AttendancePage />} />
                     <Route path="/assignments" element={<AssignmentsPage />} />
-                    <Route
-                      path="/timetable"
-                      element={
-                        <ModulePlaceholderPage
-                          title="Timetable & Exams"
-                          description="Weekly class schedule and upcoming quiz, midsem, and endsem exam dates."
-                          icon={CalendarClock}
-                        />
-                      }
-                    />
+                    <Route path="/timetable" element={<TimetablePage />} />
                     <Route
                       path="/plan"
                       element={

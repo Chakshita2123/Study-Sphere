@@ -1,0 +1,186 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Loader2 } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import type { SubjectDto, TimetableSlotDto } from '@shared/types/domain';
+import { ApiClientError } from '../../api/client';
+import {
+  createTimetableSlotApi,
+  timetableKeys,
+  updateTimetableSlotApi,
+} from '../../api/timetable.api';
+import { Button } from '../ui/button';
+import { Dialog } from '../ui/dialog';
+import { Input, Label, Select } from '../ui/input';
+import { useToast } from '../ui/toast';
+
+export const DAYS_OF_WEEK: Array<{ value: 0 | 1 | 2 | 3 | 4 | 5 | 6; label: string }> = [
+  { value: 1, label: 'Monday' },
+  { value: 2, label: 'Tuesday' },
+  { value: 3, label: 'Wednesday' },
+  { value: 4, label: 'Thursday' },
+  { value: 5, label: 'Friday' },
+  { value: 6, label: 'Saturday' },
+  { value: 0, label: 'Sunday' },
+];
+
+const slotSchema = z
+  .object({
+    subjectId: z.string().min(1, 'Select a subject'),
+    dayOfWeek: z.number().int().min(0).max(6),
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid start time'),
+    endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid end time'),
+    room: z.string().trim().max(60),
+  })
+  .refine((data) => data.endTime > data.startTime, {
+    message: 'End time must be after start time',
+    path: ['endTime'],
+  });
+
+type SlotFormValues = z.infer<typeof slotSchema>;
+
+interface TimetableSlotDialogProps {
+  open: boolean;
+  onClose: () => void;
+  subjects: SubjectDto[];
+  editingSlot?: TimetableSlotDto | null;
+  defaultDay?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+}
+
+export function TimetableSlotDialog({
+  open,
+  onClose,
+  subjects,
+  editingSlot,
+  defaultDay = 1,
+}: TimetableSlotDialogProps) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<SlotFormValues>({
+    resolver: zodResolver(slotSchema),
+    values: editingSlot
+      ? {
+          subjectId: editingSlot.subjectId,
+          dayOfWeek: editingSlot.dayOfWeek,
+          startTime: editingSlot.startTime,
+          endTime: editingSlot.endTime,
+          room: editingSlot.room ?? '',
+        }
+      : {
+          subjectId: subjects[0]?.id ?? '',
+          dayOfWeek: defaultDay,
+          startTime: '09:00',
+          endTime: '10:00',
+          room: '',
+        },
+  });
+
+  const mutation = useMutation({
+    mutationFn: (values: SlotFormValues) => {
+      const payload = {
+        subjectId: values.subjectId,
+        dayOfWeek: values.dayOfWeek as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+        startTime: values.startTime,
+        endTime: values.endTime,
+        room: values.room || undefined,
+      };
+      return editingSlot
+        ? updateTimetableSlotApi(editingSlot.id, payload)
+        : createTimetableSlotApi(payload);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: timetableKeys.all });
+      toast({
+        variant: 'success',
+        title: editingSlot ? 'Class slot updated' : 'Class added to timetable',
+      });
+      reset();
+      onClose();
+    },
+    onError: (error) => {
+      toast({
+        variant: 'error',
+        title: 'Could not save class slot',
+        description: error instanceof ApiClientError ? error.message : 'Please try again.',
+      });
+    },
+  });
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={editingSlot ? 'Edit Class Slot' : 'Add Timetable Class'}
+      description="Schedule a recurring weekly lecture or lab."
+    >
+      <form onSubmit={handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
+        <div>
+          <Label htmlFor="tt-subject">Subject</Label>
+          <Select id="tt-subject" {...register('subjectId')}>
+            {subjects.map((subj) => (
+              <option key={subj.id} value={subj.id}>
+                {subj.code} — {subj.name}
+              </option>
+            ))}
+          </Select>
+          {errors.subjectId && (
+            <p className="mt-1 text-xs text-destructive">{errors.subjectId.message}</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="tt-day">Day of Week</Label>
+            <Select id="tt-day" {...register('dayOfWeek', { valueAsNumber: true })}>
+              {DAYS_OF_WEEK.map((day) => (
+                <option key={day.value} value={day.value}>
+                  {day.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div>
+            <Label htmlFor="tt-room">Room / Lab (optional)</Label>
+            <Input id="tt-room" placeholder="e.g., LH-204" {...register('room')} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <Label htmlFor="tt-start">Start Time</Label>
+            <Input id="tt-start" type="time" {...register('startTime')} />
+            {errors.startTime && (
+              <p className="mt-1 text-xs text-destructive">{errors.startTime.message}</p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="tt-end">End Time</Label>
+            <Input id="tt-end" type="time" {...register('endTime')} />
+            {errors.endTime && (
+              <p className="mt-1 text-xs text-destructive">{errors.endTime.message}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={mutation.isPending}>
+            {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            {editingSlot ? 'Save Changes' : 'Add Class'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
