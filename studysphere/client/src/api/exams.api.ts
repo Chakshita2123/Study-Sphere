@@ -5,8 +5,9 @@ export interface CreateExamPayload {
   subjectId: string;
   title: string;
   date: string;
+  startTime?: string;
   type: ExamType;
-  weightage: number;
+  weightage?: number;
 }
 
 export type UpdateExamPayload = Partial<CreateExamPayload>;
@@ -15,8 +16,9 @@ export const examKeys = {
   all: ['exams'] as const,
 };
 
-export function listExamsApi(): Promise<ExamDto[]> {
-  return apiRequest<ExamDto[]>('/exams');
+export function listExamsApi(upcoming?: boolean): Promise<ExamDto[]> {
+  const qs = upcoming === undefined ? '' : `?upcoming=${String(upcoming)}`;
+  return apiRequest<ExamDto[]>(`/exams${qs}`);
 }
 
 export function createExamApi(payload: CreateExamPayload): Promise<ExamDto> {

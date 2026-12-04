@@ -28,7 +28,7 @@ export interface ScoringExamInput {
   title: string;
   date: Date;
   type: ExamType;
-  weightage: number;
+  weightage?: number;
 }
 
 export interface RankedStudyTask {
@@ -186,7 +186,7 @@ export function rankStudyTasks({
     coveredSubjects.add(subject.id);
     const att = attendanceMap.get(subject.id);
 
-    const typeWeight = EXAM_TYPE_WEIGHT[exam.type] + Math.round(exam.weightage * 0.2);
+    const typeWeight = EXAM_TYPE_WEIGHT[exam.type] + Math.round((exam.weightage ?? 20) * 0.2);
     const diffScore = subject.difficulty * 2.5;
     const attScore = attendancePenaltyBoost(att);
 
@@ -195,10 +195,11 @@ export function rankStudyTasks({
       Math.round(proxScore + typeWeight + diffScore + attScore),
     );
 
+    const weightSuffix = exam.weightage !== undefined ? ` (${exam.weightage}% weightage)` : '';
     const reasons: string[] = [
       daysUntil === 0
         ? `${exam.type.toUpperCase()} exam today`
-        : `${exam.type.toUpperCase()} in ${daysUntil}d (${exam.weightage}% weightage)`,
+        : `${exam.type.toUpperCase()} in ${daysUntil}d${weightSuffix}`,
     ];
     if (att?.isBelowTarget) {
       reasons.push(`${subject.code} attendance (${att.percentage}%) below target`);

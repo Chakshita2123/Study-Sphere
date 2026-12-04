@@ -2,6 +2,7 @@ export type AttendanceStatus = 'present' | 'absent' | 'cancelled';
 export type AssignmentPriority = 'low' | 'medium' | 'high';
 export type AssignmentStatus = 'todo' | 'in_progress' | 'completed';
 export type DeadlineStatus = 'completed' | 'overdue' | 'due_today' | 'due_this_week' | 'upcoming';
+export type TimetableSlotType = 'lecture' | 'lab' | 'tutorial';
 export type ExamType = 'quiz' | 'midsem' | 'endsem';
 export type StudyBlockStatus = 'pending' | 'done' | 'missed';
 export type StudyBlockType = 'study' | 'break';
@@ -38,8 +39,9 @@ export interface ExamDto {
   subjectId: string;
   title: string;
   date: string;
+  startTime?: string;
   type: ExamType;
-  weightage: number;
+  weightage?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -95,6 +97,7 @@ export interface TimetableSlotDto {
   startTime: string;
   endTime: string;
   room?: string;
+  type: TimetableSlotType;
   createdAt: string;
   updatedAt: string;
 }

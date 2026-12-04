@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import {
   createTimetableSlot,
   deleteTimetableSlot,
+  getTodayTimetable,
   listTimetableSlots,
   updateTimetableSlot,
 } from '../services/timetable.service';
@@ -18,6 +19,12 @@ export const listTimetableController = asyncHandler(async (req: Request, res: Re
   if (!req.user) throw ApiError.unauthorized();
   const query = req.query as unknown as ListTimetableQuery;
   const slots = await listTimetableSlots(req.user.id, query);
+  sendSuccess(res, slots);
+});
+
+export const getTodayTimetableController = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) throw ApiError.unauthorized();
+  const slots = await getTodayTimetable(req.user.id, req.user.timezone);
   sendSuccess(res, slots);
 });
 

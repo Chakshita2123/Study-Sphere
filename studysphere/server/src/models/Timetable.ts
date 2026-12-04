@@ -1,5 +1,5 @@
 import mongoose, { type Document, Schema } from 'mongoose';
-import type { TimetableSlotDto } from '@shared/types/domain';
+import type { TimetableSlotDto, TimetableSlotType } from '@shared/types/domain';
 
 export interface TimetableDocument extends Document {
   _id: mongoose.Types.ObjectId;
@@ -9,6 +9,7 @@ export interface TimetableDocument extends Document {
   startTime: string;
   endTime: string;
   room?: string;
+  type: TimetableSlotType;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,6 +48,11 @@ const timetableSchema = new Schema<TimetableDocument>(
       trim: true,
       maxlength: 60,
     },
+    type: {
+      type: String,
+      enum: ['lecture', 'lab', 'tutorial'],
+      default: 'lecture',
+    },
   },
   { timestamps: true },
 );
@@ -67,6 +73,7 @@ export function toTimetableDto(doc: TimetableDocument): TimetableSlotDto {
     startTime: doc.startTime,
     endTime: doc.endTime,
     ...(doc.room ? { room: doc.room } : {}),
+    type: doc.type ?? 'lecture',
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

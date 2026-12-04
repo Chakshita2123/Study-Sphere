@@ -1,9 +1,10 @@
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import type { SubjectDto, TimetableSlotDto } from '@shared/types/domain';
+import type { SubjectDto, TimetableSlotDto, TimetableSlotType } from '@shared/types/domain';
 import { ApiClientError } from '../../api/client';
 import { dashboardKeys } from '../../api/dashboard.api';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../../api/timetable.api';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
-import { Dialog } from '../ui/dialog';
+import { SideSheet } from '../ui/dialog';
 import { Input, Label, Select } from '../ui/input';
 import { useToast } from '../ui/toast';
 
@@ -38,6 +39,7 @@ const slotSchema = z
     startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid start time'),
     endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid end time'),
     room: z.string().trim().max(60),
+    type: z.enum(['lecture', 'lab', 'tutorial']),
   })
   .refine((data) => data.endTime > data.startTime, {
     message: 'End time must be after start time',
@@ -71,22 +73,38 @@ export function TimetableSlotDialog({
     formState: { errors },
   } = useForm<SlotFormValues>({
     resolver: zodResolver(slotSchema),
-    values: editingSlot
-      ? {
-          subjectId: editingSlot.subjectId,
-          dayOfWeek: editingSlot.dayOfWeek,
-          startTime: editingSlot.startTime,
-          endTime: editingSlot.endTime,
-          room: editingSlot.room ?? '',
-        }
-      : {
-          subjectId: subjects[0]?.id ?? '',
-          dayOfWeek: defaultDay,
-          startTime: '09:00',
-          endTime: '10:00',
-          room: '',
-        },
+    defaultValues: {
+      subjectId: subjects[0]?.id ?? '',
+      dayOfWeek: defaultDay,
+      startTime: '09:00',
+      endTime: '10:00',
+      room: '',
+      type: 'lecture',
+    },
   });
+
+  useEffect(() => {
+    if (!open) return;
+    reset(
+      editingSlot
+        ? {
+            subjectId: editingSlot.subjectId,
+            dayOfWeek: editingSlot.dayOfWeek,
+            startTime: editingSlot.startTime,
+            endTime: editingSlot.endTime,
+            room: editingSlot.room ?? '',
+            type: editingSlot.type ?? 'lecture',
+          }
+        : {
+            subjectId: subjects[0]?.id ?? '',
+            dayOfWeek: defaultDay,
+            startTime: '09:00',
+            endTime: '10:00',
+            room: '',
+            type: 'lecture',
+          },
+    );
+  }, [open, editingSlot, defaultDay, subjects, reset]);
 
   const mutation = useMutation({
     mutationFn: (values: SlotFormValues) => {
@@ -96,6 +114,7 @@ export function TimetableSlotDialog({
         startTime: values.startTime,
         endTime: values.endTime,
         room: values.room || undefined,
+        type: values.type as TimetableSlotType,
       };
       return editingSlot
         ? updateTimetableSlotApi(editingSlot.id, payload)
@@ -121,11 +140,11 @@ export function TimetableSlotDialog({
   });
 
   return (
-    <Dialog
+    <SideSheet
       open={open}
       onClose={onClose}
       title={editingSlot ? 'Edit Class Slot' : 'Add Timetable Class'}
-      description="Schedule a recurring weekly lecture or lab."
+      description="Schedule a recurring weekly lecture, lab, or tutorial."
     >
       <form onSubmit={handleSubmit((v) => mutation.mutate(v))} className="space-y-4">
         <div>
@@ -157,9 +176,18 @@ export function TimetableSlotDialog({
           </div>
 
           <div>
-            <Label htmlFor="tt-room">Room / Lab (optional)</Label>
-            <Input id="tt-room" placeholder="e.g., LH-204" {...register('room')} />
+            <Label htmlFor="tt-type">Class Type</Label>
+            <Select id="tt-type" {...register('type')}>
+              <option value="lecture">Lecture</option>
+              <option value="lab">Lab</option>
+              <option value="tutorial">Tutorial</option>
+            </Select>
           </div>
+        </div>
+
+        <div>
+          <Label htmlFor="tt-room">Room / Lab (optional)</Label>
+          <Input id="tt-room" placeholder="e.g., LH-204" {...register('room')} />
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -200,7 +228,7 @@ export function TimetableSlotDialog({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -210,6 +238,6 @@ export function TimetableSlotDialog({
           </Button>
         </div>
       </form>
-    </Dialog>
+    </SideSheet>
   );
 }

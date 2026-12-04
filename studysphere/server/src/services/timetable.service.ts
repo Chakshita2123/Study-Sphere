@@ -2,6 +2,8 @@ import type { TimetableSlotDto } from '@shared/types/domain';
 import { SubjectModel } from '../models/Subject';
 import { TimetableModel, toTimetableDto } from '../models/Timetable';
 import { ApiError } from '../utils/ApiError';
+import { findOverlappingSlot } from '../utils/timetableHelpers';
+import { getDayOfWeekInTimezone } from '../utils/timezone';
 import type {
   CreateTimetableSlotInput,
   ListTimetableQuery,
@@ -21,6 +23,16 @@ export async function listTimetableSlots(
   return slots.map(toTimetableDto);
 }
 
+export async function getTodayTimetable(
+  userId: string,
+  timeZone = 'Asia/Kolkata',
+  now = new Date(),
+): Promise<TimetableSlotDto[]> {
+  const todayDow = getDayOfWeekInTimezone(now, timeZone);
+  const slots = await TimetableModel.find({ userId, dayOfWeek: todayDow }).sort({ startTime: 1 });
+  return slots.map(toTimetableDto);
+}
+
 export async function createTimetableSlot(
   userId: string,
   input: CreateTimetableSlotInput,
@@ -30,6 +42,17 @@ export async function createTimetableSlot(
     throw ApiError.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
   }
 
+  const sameDaySlots = await TimetableModel.find({ userId, dayOfWeek: input.dayOfWeek })
+    .select('startTime endTime')
+    .lean();
+  const overlap = findOverlappingSlot(sameDaySlots, input.startTime, input.endTime);
+  if (overlap) {
+    throw ApiError.conflict(
+      `Class overlaps with an existing ${overlap.startTime}–${overlap.endTime} slot on this day`,
+      'TIMETABLE_OVERLAP',
+    );
+  }
+
   const slot = await TimetableModel.create({
     userId,
     subjectId: input.subjectId,
@@ -37,6 +60,7 @@ export async function createTimetableSlot(
     startTime: input.startTime,
     endTime: input.endTime,
     room: input.room,
+    type: input.type,
   });
 
   return toTimetableDto(slot);
@@ -59,12 +83,24 @@ export async function updateTimetableSlot(
     }
   }
 
+  const nextDay = input.dayOfWeek ?? existing.dayOfWeek;
   const nextStart = input.startTime ?? existing.startTime;
   const nextEnd = input.endTime ?? existing.endTime;
   if (nextEnd <= nextStart) {
     throw ApiError.badRequest('End time must be after start time', [
       { field: 'endTime', message: 'End time must be after start time' },
     ]);
+  }
+
+  const sameDaySlots = await TimetableModel.find({ userId, dayOfWeek: nextDay })
+    .select('startTime endTime')
+    .lean();
+  const overlap = findOverlappingSlot(sameDaySlots, nextStart, nextEnd, existing._id.toString());
+  if (overlap) {
+    throw ApiError.conflict(
+      `Class overlaps with an existing ${overlap.startTime}–${overlap.endTime} slot on this day`,
+      'TIMETABLE_OVERLAP',
+    );
   }
 
   Object.assign(existing, input);

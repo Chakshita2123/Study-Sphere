@@ -12,6 +12,7 @@ export const createTimetableSlotSchema = z
     startTime: timeSchema,
     endTime: timeSchema,
     room: z.string().trim().max(60).optional(),
+    type: z.enum(['lecture', 'lab', 'tutorial']).optional().default('lecture'),
   })
   .refine((data) => data.endTime > data.startTime, {
     message: 'End time must be after start time',
@@ -27,6 +28,7 @@ export const updateTimetableSlotSchema = z
     startTime: timeSchema.optional(),
     endTime: timeSchema.optional(),
     room: z.string().trim().max(60).optional(),
+    type: z.enum(['lecture', 'lab', 'tutorial']).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Provide at least one field to update',

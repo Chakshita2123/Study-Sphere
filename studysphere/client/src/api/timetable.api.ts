@@ -1,4 +1,4 @@
-import type { TimetableSlotDto } from '@shared/types/domain';
+import type { TimetableSlotDto, TimetableSlotType } from '@shared/types/domain';
 import { apiRequest } from './client';
 
 export interface CreateTimetableSlotPayload {
@@ -7,16 +7,22 @@ export interface CreateTimetableSlotPayload {
   startTime: string;
   endTime: string;
   room?: string;
+  type: TimetableSlotType;
 }
 
 export type UpdateTimetableSlotPayload = Partial<CreateTimetableSlotPayload>;
 
 export const timetableKeys = {
   all: ['timetable'] as const,
+  today: ['timetable', 'today'] as const,
 };
 
 export function listTimetableApi(): Promise<TimetableSlotDto[]> {
   return apiRequest<TimetableSlotDto[]>('/timetable');
+}
+
+export function getTodayTimetableApi(): Promise<TimetableSlotDto[]> {
+  return apiRequest<TimetableSlotDto[]>('/timetable/today');
 }
 
 export function createTimetableSlotApi(

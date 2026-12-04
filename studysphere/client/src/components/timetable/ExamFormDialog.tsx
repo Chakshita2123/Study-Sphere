@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -9,27 +10,38 @@ import { dashboardKeys } from '../../api/dashboard.api';
 import { createExamApi, examKeys, updateExamApi } from '../../api/exams.api';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
-import { Dialog } from '../ui/dialog';
+import { SideSheet } from '../ui/dialog';
 import { Input, Label, Select } from '../ui/input';
 import { useToast } from '../ui/toast';
 
-function toLocalDateTimeInput(iso?: string): string {
+function toLocalDateInput(iso?: string): string {
   const date = iso ? new Date(iso) : new Date(Date.now() + 7 * 86_400_000);
-  if (!iso) {
-    date.setHours(9, 30, 0, 0);
-  }
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function toLocalTimeInput(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 const examSchema = z.object({
   subjectId: z.string().min(1, 'Select a subject'),
   title: z.string().trim().min(1, 'Exam title is required').max(120),
-  dateLocal: z.string().min(1, 'Exam date is required'),
+  dateLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Exam date is required'),
+  startTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Invalid time')
+    .or(z.literal('')),
   type: z.enum(['quiz', 'midsem', 'endsem']),
-  weightage: z.number().min(0).max(100),
+  weightage: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || (!Number.isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 100), {
+      message: 'Weightage must be between 0 and 100',
+    }),
 });
 
 type ExamFormValues = z.infer<typeof examSchema>;
@@ -57,31 +69,50 @@ export function ExamFormDialog({
     formState: { errors },
   } = useForm<ExamFormValues>({
     resolver: zodResolver(examSchema),
-    values: editingExam
-      ? {
-          subjectId: editingExam.subjectId,
-          title: editingExam.title,
-          dateLocal: toLocalDateTimeInput(editingExam.date),
-          type: editingExam.type,
-          weightage: editingExam.weightage,
-        }
-      : {
-          subjectId: subjects[0]?.id ?? '',
-          title: '',
-          dateLocal: toLocalDateTimeInput(),
-          type: 'midsem',
-          weightage: 25,
-        },
+    defaultValues: {
+      subjectId: subjects[0]?.id ?? '',
+      title: '',
+      dateLocal: toLocalDateInput(),
+      startTime: '',
+      type: 'midsem',
+      weightage: '25',
+    },
   });
+
+  useEffect(() => {
+    if (!open) return;
+    reset(
+      editingExam
+        ? {
+            subjectId: editingExam.subjectId,
+            title: editingExam.title,
+            dateLocal: toLocalDateInput(editingExam.date),
+            startTime: editingExam.startTime ?? toLocalTimeInput(editingExam.date),
+            type: editingExam.type,
+            weightage:
+              editingExam.weightage !== undefined ? String(editingExam.weightage) : '',
+          }
+        : {
+            subjectId: subjects[0]?.id ?? '',
+            title: '',
+            dateLocal: toLocalDateInput(),
+            startTime: '',
+            type: 'midsem',
+            weightage: '25',
+          },
+    );
+  }, [open, editingExam, subjects, reset]);
 
   const mutation = useMutation({
     mutationFn: (values: ExamFormValues) => {
+      const timePart = values.startTime || '09:00';
       const payload = {
         subjectId: values.subjectId,
         title: values.title,
-        date: new Date(values.dateLocal).toISOString(),
+        date: new Date(`${values.dateLocal}T${timePart}:00`).toISOString(),
+        startTime: values.startTime || undefined,
         type: values.type,
-        weightage: values.weightage,
+        weightage: values.weightage === '' ? undefined : Number(values.weightage),
       };
       return editingExam ? updateExamApi(editingExam.id, payload) : createExamApi(payload);
     },
@@ -105,7 +136,7 @@ export function ExamFormDialog({
   });
 
   return (
-    <Dialog
+    <SideSheet
       open={open}
       onClose={onClose}
       title={editingExam ? 'Edit Exam' : 'Schedule Exam'}
@@ -146,12 +177,12 @@ export function ExamFormDialog({
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">
-            <Label htmlFor="ex-date">Date &amp; Time</Label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="ex-date">Exam Date</Label>
             <Input
               id="ex-date"
-              type="datetime-local"
+              type="date"
               className={cn(
                 errors.dateLocal &&
                   'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
@@ -166,6 +197,26 @@ export function ExamFormDialog({
           </div>
 
           <div>
+            <Label htmlFor="ex-time">Start Time (optional)</Label>
+            <Input
+              id="ex-time"
+              type="time"
+              className={cn(
+                errors.startTime &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('startTime')}
+            />
+            {errors.startTime && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.startTime.message}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
             <Label htmlFor="ex-type">Type</Label>
             <Select id="ex-type" {...register('type')}>
               <option value="quiz">Quiz</option>
@@ -173,29 +224,30 @@ export function ExamFormDialog({
               <option value="endsem">Endsem</option>
             </Select>
           </div>
-        </div>
 
-        <div>
-          <Label htmlFor="ex-weight">Weightage (%)</Label>
-          <Input
-            id="ex-weight"
-            type="number"
-            min={0}
-            max={100}
-            className={cn(
-              errors.weightage &&
-                'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+          <div>
+            <Label htmlFor="ex-weight">Weightage % (optional)</Label>
+            <Input
+              id="ex-weight"
+              type="number"
+              min={0}
+              max={100}
+              placeholder="25"
+              className={cn(
+                errors.weightage &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('weightage')}
+            />
+            {errors.weightage && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.weightage.message}
+              </p>
             )}
-            {...register('weightage', { valueAsNumber: true })}
-          />
-          {errors.weightage && (
-            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
-              {errors.weightage.message}
-            </p>
-          )}
+          </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -205,6 +257,6 @@ export function ExamFormDialog({
           </Button>
         </div>
       </form>
-    </Dialog>
+    </SideSheet>
   );
 }

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createTimetableController,
   deleteTimetableController,
+  getTodayTimetableController,
   listTimetableController,
   updateTimetableController,
 } from '../controllers/timetable.controller';
@@ -18,6 +19,7 @@ const timetableRouter = Router();
 
 timetableRouter.use(requireAuth);
 
+timetableRouter.get('/today', getTodayTimetableController);
 timetableRouter.get('/', validate({ query: listTimetableQuerySchema }), listTimetableController);
 timetableRouter.post('/', validate({ body: createTimetableSlotSchema }), createTimetableController);
 timetableRouter.patch(

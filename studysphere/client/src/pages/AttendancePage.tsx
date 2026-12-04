@@ -33,6 +33,7 @@ import {
 import { ApiClientError } from '../api/client';
 import { dashboardKeys } from '../api/dashboard.api';
 import { deleteSubjectApi, listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { getTodayTimetableApi, timetableKeys } from '../api/timetable.api';
 import { AttendanceCalendar } from '../components/attendance/AttendanceCalendar';
 import { MarkAttendanceDialog } from '../components/attendance/MarkAttendanceDialog';
 import { SubjectFormDialog } from '../components/attendance/SubjectFormDialog';
@@ -91,6 +92,11 @@ export function AttendancePage() {
   const summaryQuery = useQuery({
     queryKey: attendanceKeys.summary,
     queryFn: getAttendanceSummaryApi,
+  });
+
+  const todayTimetableQuery = useQuery({
+    queryKey: timetableKeys.today,
+    queryFn: getTodayTimetableApi,
   });
 
   const logsQuery = useQuery({
@@ -307,6 +313,57 @@ export function AttendancePage() {
             tone={summary.overall.subjectsBelowTarget > 0 ? 'danger' : 'success'}
           />
         </div>
+      )}
+
+      {/* Today's Scheduled Classes Quick Mark */}
+      {(todayTimetableQuery.data?.length ?? 0) > 0 && (
+        <SectionCard
+          title="Today's Scheduled Classes"
+          description="One-tap present for classes on your timetable today."
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {todayTimetableQuery.data?.map((slot) => {
+              const subj = subjectMap.get(slot.subjectId);
+              return (
+                <div
+                  key={slot.id}
+                  className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className="h-8 w-1 shrink-0 rounded-full"
+                      style={{ backgroundColor: subj?.color ?? '#4F46E5' }}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">
+                        {subj ? `${subj.code} · ${subj.name}` : 'Scheduled Class'}
+                      </p>
+                      <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                        {slot.startTime}–{slot.endTime}
+                        {slot.room ? ` · ${slot.room}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={quickMarkMutation.isPending}
+                    onClick={() =>
+                      quickMarkMutation.mutate({
+                        subjectId: slot.subjectId,
+                        status: 'present',
+                      })
+                    }
+                    className="shrink-0 border-success/30 text-emerald-700 hover:bg-success/10 dark:text-success"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Present
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        </SectionCard>
       )}
 
       {/* Subject Cards Grid */}

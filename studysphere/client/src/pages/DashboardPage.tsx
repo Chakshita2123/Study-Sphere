@@ -41,6 +41,7 @@ import { StatCard } from '../components/ui/stat-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import { getAttendanceRingTone } from '../lib/attendanceMath';
+import { getExamCountdown } from '../lib/examCountdown';
 import { cn } from '../lib/utils';
 
 function getGreetingByHour(timeZone: string): string {
@@ -184,6 +185,8 @@ export function DashboardPage() {
   }
 
   const overdueCount = data.upcomingDeadlines.filter((a) => a.isOverdue).length;
+  const nextExam = data.upcomingExams[0];
+  const nextExamCountdown = nextExam ? getExamCountdown(nextExam.date, timeZone) : null;
   const planStudyBlocks = data.todayPlan?.blocks.filter((b) => b.type === 'study') ?? [];
   const planDoneCount = planStudyBlocks.filter((b) => b.status === 'done').length;
 
@@ -337,9 +340,11 @@ export function DashboardPage() {
           helper={
             overdueCount > 0
               ? `${overdueCount} overdue assignment${overdueCount === 1 ? '' : 's'}`
-              : `${data.upcomingExams.length} upcoming exam${
-                  data.upcomingExams.length === 1 ? '' : 's'
-                }`
+              : nextExamCountdown
+                ? `${data.upcomingExams.length} upcoming exam${
+                    data.upcomingExams.length === 1 ? '' : 's'
+                  } · Next ${nextExamCountdown.label.toLowerCase()}`
+                : '0 upcoming exams'
           }
           icon={AlertCircle}
           tone={overdueCount > 0 ? 'warning' : 'default'}
@@ -716,7 +721,9 @@ export function DashboardPage() {
                         </p>
                         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                           <MapPin className="h-3 w-3" />
-                          {slot.room || 'Campus'}
+                          <span className="capitalize">{slot.type ?? 'lecture'}</span>
+                          <span>·</span>
+                          <span>{slot.room || 'Campus'}</span>
                         </p>
                       </div>
                     </div>
@@ -735,6 +742,82 @@ export function DashboardPage() {
           )}
         </SectionCard>
       </div>
+
+      {/* Upcoming Exams Countdown */}
+      <SectionCard
+        title={`Upcoming Exams (${data.upcomingExams.length})`}
+        description="Upcoming quizzes, midsems, and endsems with live day countdowns."
+        action={
+          <Link to="/timetable" className="text-xs font-semibold text-primary hover:underline">
+            Manage exams →
+          </Link>
+        }
+      >
+        {data.upcomingExams.length === 0 ? (
+          <EmptyState
+            icon={GraduationCap}
+            title="No upcoming exams scheduled"
+            description="Add quiz, midsem, or endsem dates on the Timetable & Exams page to track countdowns."
+            action={
+              <Link to="/timetable">
+                <Button variant="outline" size="sm">
+                  Schedule Exam <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+            {data.upcomingExams.map((exam) => {
+              const subj = subjectMap.get(exam.subjectId);
+              const countdown = getExamCountdown(exam.date, timeZone);
+              const formattedDate = new Intl.DateTimeFormat('en-IN', {
+                timeZone,
+                month: 'short',
+                day: 'numeric',
+                ...(exam.startTime ? {} : { hour: '2-digit', minute: '2-digit' }),
+              }).format(new Date(exam.date));
+
+              return (
+                <Link
+                  key={exam.id}
+                  to="/timetable"
+                  className="flex flex-col justify-between gap-3 rounded-control border bg-background/60 p-3.5 transition-all duration-150 hover:border-primary/40 hover:shadow-orbit-sm"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                        {subj && (
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: subj.color }}
+                          />
+                        )}
+                        {subj?.code ?? 'Course'}
+                      </span>
+                      <Badge variant={countdown.variant} className="tabular-nums">
+                        {countdown.label}
+                      </Badge>
+                    </div>
+                    <p className="line-clamp-1 text-sm font-semibold text-foreground">
+                      {exam.title}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                    <span>
+                      {formattedDate}
+                      {exam.startTime ? ` · ${exam.startTime}` : ''}
+                    </span>
+                    <Badge variant="secondary" className="uppercase">
+                      {exam.type}
+                    </Badge>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }

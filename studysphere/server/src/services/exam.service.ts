@@ -29,8 +29,9 @@ export async function createExam(userId: string, input: CreateExamInput): Promis
     subjectId: input.subjectId,
     title: input.title,
     date: input.date,
+    ...(input.startTime ? { startTime: input.startTime } : {}),
     type: input.type,
-    weightage: input.weightage,
+    ...(input.weightage !== undefined ? { weightage: input.weightage } : {}),
   });
 
   return toExamDto(doc);

@@ -30,6 +30,7 @@ import { SectionCard } from '../components/ui/section-card';
 import { SkeletonCard } from '../components/ui/skeleton-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
+import { getExamCountdown } from '../lib/examCountdown';
 import { cn } from '../lib/utils';
 
 const WEEKDAY_INDEX: Record<string, 0 | 1 | 2 | 3 | 4 | 5 | 6> = {
@@ -101,73 +102,106 @@ export function TimetablePage() {
 
   const deleteSlotMutation = useMutation({
     mutationFn: deleteTimetableSlotApi,
-    onSuccess: () => {
+    onMutate: async (slotId) => {
+      await queryClient.cancelQueries({ queryKey: timetableKeys.all });
+      const previousSlots = queryClient.getQueryData<TimetableSlotDto[]>(timetableKeys.all);
+      if (previousSlots) {
+        queryClient.setQueryData<TimetableSlotDto[]>(
+          timetableKeys.all,
+          previousSlots.filter((s) => s.id !== slotId),
+        );
+      }
       setSlotToDelete(null);
-      void queryClient.invalidateQueries({ queryKey: timetableKeys.all });
-      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      return { previousSlots };
+    },
+    onSuccess: () => {
       toast({ variant: 'success', title: 'Class slot deleted' });
     },
-    onError: (err) =>
+    onError: (err, _slotId, ctx) => {
+      if (ctx?.previousSlots) {
+        queryClient.setQueryData(timetableKeys.all, ctx.previousSlots);
+      }
       toast({
         variant: 'error',
         title: 'Delete failed',
         description: err instanceof ApiClientError ? err.message : 'Try again.',
-      }),
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: timetableKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+    },
   });
 
   const deleteExamMutation = useMutation({
     mutationFn: deleteExamApi,
-    onSuccess: () => {
+    onMutate: async (examId) => {
+      await queryClient.cancelQueries({ queryKey: examKeys.all });
+      const previousExams = queryClient.getQueryData<ExamDto[]>(examKeys.all);
+      if (previousExams) {
+        queryClient.setQueryData<ExamDto[]>(
+          examKeys.all,
+          previousExams.filter((e) => e.id !== examId),
+        );
+      }
       setExamToDelete(null);
-      void queryClient.invalidateQueries({ queryKey: examKeys.all });
-      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      return { previousExams };
+    },
+    onSuccess: () => {
       toast({ variant: 'success', title: 'Exam deleted' });
     },
-    onError: (err) =>
+    onError: (err, _examId, ctx) => {
+      if (ctx?.previousExams) {
+        queryClient.setQueryData(examKeys.all, ctx.previousExams);
+      }
       toast({
         variant: 'error',
         title: 'Delete failed',
         description: err instanceof ApiClientError ? err.message : 'Try again.',
-      }),
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: examKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+    },
   });
 
   const adjustTargetMutation = useMutation({
     mutationFn: ({ id, hours }: { id: string; hours: number }) =>
       updateSubjectApi(id, { weeklyStudyTargetHours: hours }),
+    onMutate: async ({ id, hours }) => {
+      await queryClient.cancelQueries({ queryKey: subjectKeys.all });
+      const previousSubjects = queryClient.getQueryData<SubjectDto[]>(subjectKeys.all);
+      if (previousSubjects) {
+        queryClient.setQueryData<SubjectDto[]>(
+          subjectKeys.all,
+          previousSubjects.map((s) =>
+            s.id === id ? { ...s, weeklyStudyTargetHours: hours } : s,
+          ),
+        );
+      }
+      return { previousSubjects };
+    },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
-      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Weekly study target updated' });
     },
-    onError: (err) =>
+    onError: (err, _vars, ctx) => {
+      if (ctx?.previousSubjects) {
+        queryClient.setQueryData(subjectKeys.all, ctx.previousSubjects);
+      }
       toast({
         variant: 'error',
         title: 'Could not update target',
         description: err instanceof ApiClientError ? err.message : 'Try again.',
-      }),
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+    },
   });
 
   const subjects = subjectsQuery.data ?? [];
-
-  const getExamCountdown = (isoDate: string) => {
-    const nowKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
-    const examKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(isoDate));
-    const [ny = 1970, nm = 1, nd = 1] = nowKey.split('-').map(Number);
-    const [ey = 1970, em = 1, ed = 1] = examKey.split('-').map(Number);
-    const diffDays = Math.round(
-      (Date.UTC(ey, em - 1, ed) - Date.UTC(ny, nm - 1, nd)) / 86_400_000,
-    );
-    if (diffDays < 0) return { label: 'Completed', variant: 'secondary' as const, isPast: true };
-    if (diffDays === 0) return { label: 'Today', variant: 'destructive' as const, isPast: false };
-    if (diffDays === 1) return { label: '1 day left', variant: 'destructive' as const, isPast: false };
-    if (diffDays <= 3) {
-      return { label: `${diffDays} days left`, variant: 'destructive' as const, isPast: false };
-    }
-    if (diffDays <= 10) {
-      return { label: `${diffDays} days left`, variant: 'warning' as const, isPast: false };
-    }
-    return { label: `${diffDays} days left`, variant: 'info' as const, isPast: false };
-  };
 
   if (subjectsQuery.isLoading || timetableQuery.isLoading || examsQuery.isLoading) {
     return (
@@ -274,6 +308,9 @@ export function TimetablePage() {
               <Clock className="h-3 w-3 text-primary" />
               {slot.startTime}–{slot.endTime}
             </span>
+            <Badge variant="secondary" className="px-1.5 py-0 text-[10px] capitalize">
+              {slot.type ?? 'lecture'}
+            </Badge>
             {slot.room && (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3 w-3" />
@@ -519,13 +556,12 @@ export function TimetablePage() {
             <div className="space-y-3">
               {sortedExams.map((exam) => {
                 const subj = subjectMap.get(exam.subjectId);
-                const countdown = getExamCountdown(exam.date);
+                const countdown = getExamCountdown(exam.date, timeZone);
                 const formatted = new Intl.DateTimeFormat('en-IN', {
                   timeZone,
                   month: 'short',
                   day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
+                  ...(exam.startTime ? {} : { hour: '2-digit', minute: '2-digit' }),
                 }).format(new Date(exam.date));
 
                 return (
@@ -556,7 +592,9 @@ export function TimetablePage() {
                       </div>
                       <p className="truncate font-semibold">{exam.title}</p>
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {formatted} · Weightage {exam.weightage}%
+                        {formatted}
+                        {exam.startTime ? ` · ${exam.startTime}` : ''}
+                        {exam.weightage !== undefined ? ` · Weightage ${exam.weightage}%` : ''}
                       </p>
                     </div>
 

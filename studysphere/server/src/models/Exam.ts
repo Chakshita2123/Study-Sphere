@@ -7,8 +7,9 @@ export interface ExamDocument extends Document {
   subjectId: mongoose.Types.ObjectId;
   title: string;
   date: Date;
+  startTime?: string;
   type: ExamType;
-  weightage: number;
+  weightage?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,6 +39,10 @@ const examSchema = new Schema<ExamDocument>(
       type: Date,
       required: true,
     },
+    startTime: {
+      type: String,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
     type: {
       type: String,
       enum: ['quiz', 'midsem', 'endsem'],
@@ -47,7 +52,6 @@ const examSchema = new Schema<ExamDocument>(
       type: Number,
       min: 0,
       max: 100,
-      default: 20,
     },
   },
   { timestamps: true },
@@ -64,8 +68,9 @@ export function toExamDto(doc: ExamDocument): ExamDto {
     subjectId: doc.subjectId.toString(),
     title: doc.title,
     date: doc.date.toISOString(),
+    ...(doc.startTime ? { startTime: doc.startTime } : {}),
     type: doc.type,
-    weightage: doc.weightage,
+    ...(doc.weightage !== undefined ? { weightage: doc.weightage } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
