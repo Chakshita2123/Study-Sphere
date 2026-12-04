@@ -77,4 +77,53 @@ describe('calculateAttendanceMetrics', () => {
     expect(result.isBelowTarget).toBe(true);
     expect(result.classesMustAttend).toBe(-1);
   });
+
+  it('allows 0 missed classes when target is 100% and attendance is 100%', () => {
+    const result = calculateAttendanceMetrics({
+      attended: 5,
+      totalHeld: 5,
+      targetPercentage: 100,
+    });
+    expect(result.percentage).toBe(100);
+    expect(result.isBelowTarget).toBe(false);
+    expect(result.classesCanMiss).toBe(0);
+    expect(result.classesMustAttend).toBe(0);
+  });
+
+  it('computes larger safe-bunk margin and two-decimal percentage rounding', () => {
+    // 18 / 20 = 90%; missing 4 -> 18/24 = 75%; missing 5 -> 18/25 = 72%
+    const highMargin = calculateAttendanceMetrics({
+      attended: 18,
+      totalHeld: 20,
+      targetPercentage: 75,
+    });
+    expect(highMargin.classesCanMiss).toBe(4);
+    expect(highMargin.isBelowTarget).toBe(false);
+
+    // 2 / 3 = 66.67%
+    const rounded = calculateAttendanceMetrics({
+      attended: 2,
+      totalHeld: 3,
+      targetPercentage: 75,
+    });
+    expect(rounded.percentage).toBe(66.67);
+    expect(rounded.classesMustAttend).toBe(1);
+  });
+
+  it('clamps out-of-range inputs safely', () => {
+    const result = calculateAttendanceMetrics({
+      attended: -3,
+      totalHeld: -1,
+      targetPercentage: 150,
+    });
+    expect(result).toEqual({
+      attended: 0,
+      totalHeld: 0,
+      targetPercentage: 100,
+      percentage: 0,
+      classesCanMiss: 0,
+      classesMustAttend: 0,
+      isBelowTarget: false,
+    });
+  });
 });

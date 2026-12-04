@@ -150,7 +150,7 @@ export function StyleGuidePage() {
               {COLOR_SWATCHES.map((swatch) => (
                 <div
                   key={swatch.name}
-                  className="rounded-control border bg-background/60 p-3 space-y-2"
+                  className="space-y-2 rounded-control border bg-background/60 p-3"
                 >
                   <div className={`h-10 w-full rounded-sm ${swatch.className}`} />
                   <div>
@@ -175,9 +175,7 @@ export function StyleGuidePage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Headings — Bricolage Grotesque
               </p>
-              <h1 className="font-display text-3xl font-bold">
-                Good evening, Aarav
-              </h1>
+              <h1 className="font-display text-3xl font-bold">Good evening, Aarav</h1>
               <h2 className="font-display text-2xl font-semibold">
                 Plan My Day · Hybrid Scheduler
               </h2>
@@ -190,7 +188,7 @@ export function StyleGuidePage() {
               </p>
             </div>
 
-            <div className="rounded-card border bg-background/70 p-4 space-y-2.5">
+            <div className="space-y-2.5 rounded-card border bg-background/70 p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Tabular Numerals (tabular-nums)
               </p>

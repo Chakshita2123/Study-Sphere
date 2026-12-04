@@ -84,7 +84,6 @@ export function AttendanceCalendar({
     year: 'numeric',
   }).format(new Date(viewYear, viewMonth, 1));
 
-  // Monday = 0 ... Sunday = 6
   const firstWeekday = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7;
 
   const goPrevMonth = () => {

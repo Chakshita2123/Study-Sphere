@@ -324,7 +324,6 @@ export function TimetablePage() {
         title="Weekly Timetable"
         description={`Organized by weekday (${timeZone}). Today is highlighted automatically.`}
       >
-        {/* Mobile & Tablet (<1024px): Day Tabs */}
         <div className="space-y-4 lg:hidden">
           <div
             role="tablist"
@@ -411,7 +410,6 @@ export function TimetablePage() {
           )}
         </div>
 
-        {/* Desktop (>=1024px): Weekly Day Columns */}
         <div
           className={cn(
             'hidden gap-3 lg:grid',

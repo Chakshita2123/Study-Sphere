@@ -94,7 +94,6 @@ export function AssignmentsPage() {
 
   const subjects = subjectsQuery.data ?? [];
 
-  // Open SideSheet automatically when navigated via Ctrl+K "Add Assignment" (/assignments?new=1)
   useEffect(() => {
     if (searchParams.get('new') === '1' && !subjectsQuery.isLoading) {
       if (subjects.length > 0) {
@@ -144,7 +143,6 @@ export function AssignmentsPage() {
     return map;
   }, [subjects]);
 
-  // Optimistic update for completing or changing assignment status
   const toggleStatusMutation = useMutation({
     mutationFn: ({ id, nextStatus }: { id: string; nextStatus: AssignmentStatus }) =>
       updateAssignmentApi(id, { status: nextStatus }),
@@ -262,7 +260,6 @@ export function AssignmentsPage() {
         description="Filter deadlines, switch between list and board views, and edit tasks in a side sheet."
         actions={
           <>
-            {/* List / Board Toggle */}
             <div
               role="group"
               aria-label="Assignment view mode"
@@ -611,7 +608,6 @@ export function AssignmentsPage() {
           )}
         </div>
       ) : (
-        /* Board View */
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           {STATUS_COLUMNS.map((col) => {
             const colItems = assignments.filter((a) => a.status === col.status);

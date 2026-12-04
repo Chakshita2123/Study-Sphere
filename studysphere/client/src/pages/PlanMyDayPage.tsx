@@ -187,7 +187,6 @@ export function PlanMyDayPage() {
     },
   });
 
-  // Cycle loading steps while generating
   useEffect(() => {
     if (!generateMutation.isPending) {
       setLoadingStepIdx(0);
@@ -202,7 +201,6 @@ export function PlanMyDayPage() {
     };
   }, [generateMutation.isPending]);
 
-  // Optimistic block status updates so day progress bar updates immediately
   const blockStatusMutation = useMutation({
     mutationFn: ({
       planId,
@@ -594,7 +592,6 @@ export function PlanMyDayPage() {
         />
       ) : (
         <div className="space-y-5">
-          {/* Fallback Banner if AI failed */}
           {plan.usedFallback && (
             <div
               role="status"
@@ -614,7 +611,6 @@ export function PlanMyDayPage() {
             </div>
           )}
 
-          {/* Day Progress Bar + Summary + Re-plan */}
           <Card className="shadow-orbit-md">
             <CardContent className="space-y-4 p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -641,7 +637,6 @@ export function PlanMyDayPage() {
                 </div>
               </div>
 
-              {/* Day Progress Bar */}
               <div
                 className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
                 role="progressbar"
@@ -665,7 +660,6 @@ export function PlanMyDayPage() {
                 </p>
               )}
 
-              {/* Quick Re-plan Strip */}
               <div className="flex flex-col gap-2 rounded-control border bg-muted/40 p-3 sm:flex-row sm:items-center">
                 <Input
                   placeholder="Schedule shifted? Add an update (e.g., got delayed 1 hr, keep light)..."
@@ -693,7 +687,6 @@ export function PlanMyDayPage() {
             </CardContent>
           </Card>
 
-          {/* Vertical Timeline of Time Blocks */}
           {plan.blocks.length === 0 ? (
             <EmptyState
               icon={Info}
@@ -718,13 +711,11 @@ export function PlanMyDayPage() {
 
                 return (
                   <div key={block.blockId} className="relative flex gap-3 sm:gap-5">
-                    {/* Desktop Left Time Gutter */}
                     <div className="hidden w-24 shrink-0 pt-3 text-right font-mono text-xs tabular-nums sm:block">
                       <p className="font-semibold text-foreground">{block.startTime}</p>
                       <p className="text-[11px] text-muted-foreground">{block.endTime}</p>
                     </div>
 
-                    {/* Vertical Timeline Rail & Node */}
                     <div className="relative flex flex-col items-center pt-3.5">
                       <span
                         aria-hidden="true"
@@ -760,7 +751,6 @@ export function PlanMyDayPage() {
                       )}
                     </div>
 
-                    {/* Block Card */}
                     <Card
                       className={cn(
                         'min-w-0 flex-1 overflow-hidden transition-all duration-200 ease-orbit',
@@ -773,9 +763,7 @@ export function PlanMyDayPage() {
                       <CardContent className="space-y-3 p-4 sm:p-5">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0 flex-1 space-y-2">
-                            {/* Metadata Chips */}
                             <div className="flex flex-wrap items-center gap-2">
-                              {/* Mobile Time Pill */}
                               <span className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums sm:hidden">
                                 <Clock className="h-3 w-3 text-primary" />
                                 {block.startTime}–{block.endTime}
@@ -833,7 +821,6 @@ export function PlanMyDayPage() {
                               {isMissed && <Badge variant="destructive">Missed</Badge>}
                             </div>
 
-                            {/* Block Title */}
                             <h3 className="font-display text-base font-semibold leading-snug">
                               <span
                                 className={cn(
@@ -846,7 +833,6 @@ export function PlanMyDayPage() {
                             </h3>
                           </div>
 
-                          {/* Per-Block Actions */}
                           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                             {!isDone && (
                               <Button
@@ -907,7 +893,6 @@ export function PlanMyDayPage() {
                           </div>
                         </div>
 
-                        {/* Expandable AI Rationale ("Why this?") */}
                         {isReasonOpen && block.reason && (
                           <div className="rounded-control border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
                             <span className="font-semibold text-primary">AI Rationale: </span>
@@ -915,12 +900,10 @@ export function PlanMyDayPage() {
                           </div>
                         )}
 
-                        {/* Break note (compact) */}
                         {isBreak && block.reason && (
                           <p className="text-xs text-muted-foreground">{block.reason}</p>
                         )}
 
-                        {/* Re-plan CTA offered directly when a block is marked Missed */}
                         {isMissed && (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-destructive/25 bg-card/80 px-3 py-2 text-xs">
                             <span className="text-muted-foreground">

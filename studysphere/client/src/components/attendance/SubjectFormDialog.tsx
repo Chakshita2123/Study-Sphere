@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -61,24 +62,38 @@ export function SubjectFormDialog({
     formState: { errors },
   } = useForm<SubjectFormValues>({
     resolver: zodResolver(subjectFormSchema),
-    values: editingSubject
-      ? {
-          name: editingSubject.name,
-          code: editingSubject.code,
-          color: editingSubject.color,
-          difficulty: editingSubject.difficulty,
-          attendanceTarget: editingSubject.attendanceTarget,
-          weeklyStudyTargetHours: editingSubject.weeklyStudyTargetHours,
-        }
-      : {
-          name: '',
-          code: '',
-          color: '#6366f1',
-          difficulty: 3,
-          attendanceTarget: user?.defaultAttendanceTarget ?? 75,
-          weeklyStudyTargetHours: 4,
-        },
+    defaultValues: {
+      name: '',
+      code: '',
+      color: '#6366f1',
+      difficulty: 3,
+      attendanceTarget: user?.defaultAttendanceTarget ?? 75,
+      weeklyStudyTargetHours: 4,
+    },
   });
+
+  useEffect(() => {
+    if (!open) return;
+    reset(
+      editingSubject
+        ? {
+            name: editingSubject.name,
+            code: editingSubject.code,
+            color: editingSubject.color,
+            difficulty: editingSubject.difficulty,
+            attendanceTarget: editingSubject.attendanceTarget,
+            weeklyStudyTargetHours: editingSubject.weeklyStudyTargetHours,
+          }
+        : {
+            name: '',
+            code: '',
+            color: '#6366f1',
+            difficulty: 3,
+            attendanceTarget: user?.defaultAttendanceTarget ?? 75,
+            weeklyStudyTargetHours: 4,
+          },
+    );
+  }, [open, editingSubject, user?.defaultAttendanceTarget, reset]);
 
   const selectedColor = watch('color');
 

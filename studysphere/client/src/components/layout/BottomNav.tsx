@@ -101,7 +101,7 @@ export function BottomNav() {
           to="/dashboard"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
               isActive ? 'text-primary' : 'text-muted-foreground',
             )
           }
@@ -114,7 +114,7 @@ export function BottomNav() {
           to="/attendance"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
               isActive ? 'text-primary' : 'text-muted-foreground',
             )
           }

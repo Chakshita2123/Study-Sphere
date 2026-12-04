@@ -1,4 +1,4 @@
-import type { SubjectAttendanceSummary } from '@shared/types/domain';
+import type { AttendanceStatus, SubjectAttendanceSummary } from '@shared/types/domain';
 import type { ProgressRingTone } from '../components/ui/progress-ring';
 
 export function calculateAttendanceMetrics(
@@ -100,4 +100,73 @@ export function getAttendanceHumanSentence(item: SubjectAttendanceSummary): stri
   return `You can miss ${item.classesCanMiss} more class${
     item.classesCanMiss === 1 ? '' : 'es'
   }.`;
+}
+
+export interface AttendanceSummaryShape {
+  overall: {
+    attended: number;
+    totalHeld: number;
+    percentage: number;
+    subjectsBelowTarget: number;
+  };
+  subjects: SubjectAttendanceSummary[];
+}
+
+export function applyOptimisticAttendanceSummary<T extends AttendanceSummaryShape>(
+  summary: T,
+  subjectId: string,
+  status: AttendanceStatus,
+): T {
+  if (status === 'cancelled') return summary;
+
+  let overallAttended = 0;
+  let overallTotalHeld = 0;
+  let subjectsBelowTarget = 0;
+
+  const nextSubjects = summary.subjects.map((item) => {
+    if (item.subjectId !== subjectId) {
+      overallAttended += item.attended;
+      overallTotalHeld += item.totalHeld;
+      if (item.isBelowTarget) subjectsBelowTarget += 1;
+      return item;
+    }
+
+    const nextAttended = item.attended + (status === 'present' ? 1 : 0);
+    const nextTotalHeld = item.totalHeld + 1;
+    const metrics = calculateAttendanceMetrics(
+      nextAttended,
+      nextTotalHeld,
+      item.targetPercentage,
+    );
+
+    overallAttended += metrics.attended;
+    overallTotalHeld += metrics.totalHeld;
+    if (metrics.isBelowTarget) subjectsBelowTarget += 1;
+
+    return {
+      ...item,
+      attended: metrics.attended,
+      totalHeld: metrics.totalHeld,
+      percentage: metrics.percentage,
+      classesCanMiss: metrics.classesCanMiss,
+      classesMustAttend: metrics.classesMustAttend,
+      isBelowTarget: metrics.isBelowTarget,
+    };
+  });
+
+  const overallPercentage =
+    overallTotalHeld === 0
+      ? 0
+      : Math.round((overallAttended / overallTotalHeld) * 100 * 100) / 100;
+
+  return {
+    ...summary,
+    overall: {
+      attended: overallAttended,
+      totalHeld: overallTotalHeld,
+      percentage: overallPercentage,
+      subjectsBelowTarget,
+    },
+    subjects: nextSubjects,
+  };
 }

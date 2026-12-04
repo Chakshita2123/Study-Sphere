@@ -80,7 +80,6 @@ export function AiAssistantPage() {
   const subjects = subjectsQuery.data ?? [];
   const effectiveQuizSubjectId = selectedSubjectId || subjects[0]?.id || '';
 
-  // Results & Quiz Interactive State
   const [explainResult, setExplainResult] = useState<AiExplainResult | null>(null);
   const [explainLevelUsed, setExplainLevelUsed] = useState<
     'beginner' | 'intermediate' | 'exam_prep'
@@ -90,7 +89,6 @@ export function AiAssistantPage() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [revealedShortIds, setRevealedShortIds] = useState<Record<string, boolean>>({});
 
-  // Forms
   const explainForm = useForm<ExplainFormValues>({
     resolver: zodResolver(explainSchema),
     defaultValues: { topic: '', level: 'intermediate' },
@@ -108,7 +106,6 @@ export function AiAssistantPage() {
 
   const sumTextWatch = summarizeForm.watch('text');
 
-  // Mutations
   const explainMutation = useMutation({
     mutationFn: (values: ExplainFormValues) => {
       setExplainLevelUsed(values.level);
@@ -629,12 +626,15 @@ export function AiAssistantPage() {
               />
             ) : (
               <>
-                {/* Live Progress & Score Summary Header */}
                 <Card className="shadow-orbit-md">
                   <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
                     <div className="flex items-center gap-4">
                       <ProgressRing
-                        value={allMcqsAnswered ? scorePct : Math.round((answeredCount / Math.max(1, totalMcqs)) * 100)}
+                        value={
+                          allMcqsAnswered
+                            ? scorePct
+                            : Math.round((answeredCount / Math.max(1, totalMcqs)) * 100)
+                        }
                         size={68}
                         strokeWidth={6}
                         tone={
@@ -679,7 +679,6 @@ export function AiAssistantPage() {
                   </CardContent>
                 </Card>
 
-                {/* MCQs with Instant Feedback */}
                 {quizResult.mcqs.map((q, idx) => {
                   const chosen = selectedAnswers[q.id];
                   const isAnswered = chosen !== undefined;
@@ -769,7 +768,6 @@ export function AiAssistantPage() {
                   );
                 })}
 
-                {/* Short Answer Prompts */}
                 {quizResult.shortAnswers.map((q, idx) => {
                   const revealed = Boolean(revealedShortIds[q.id]);
                   return (

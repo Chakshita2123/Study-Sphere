@@ -420,7 +420,6 @@ export function ProductivityPage() {
                   </PieChart>
                 </ResponsiveContainer>
 
-                {/* Center Total Label */}
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
                   <span className="font-display text-xl font-bold tabular-nums">
                     {analytics?.totalHours ?? 0}h

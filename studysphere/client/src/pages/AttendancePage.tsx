@@ -19,6 +19,7 @@ import {
 import type {
   AttendanceRecordDto,
   AttendanceStatus,
+  DashboardDto,
   SubjectDto,
 } from '@shared/types/domain';
 import {
@@ -50,7 +51,7 @@ import { StatCard } from '../components/ui/stat-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import {
-  calculateAttendanceMetrics,
+  applyOptimisticAttendanceSummary,
   getAttendanceHumanSentence,
   getAttendanceRingTone,
 } from '../lib/attendanceMath';
@@ -123,7 +124,6 @@ export function AttendancePage() {
       ? calendarSubjectId
       : subjects[0]?.id ?? '';
 
-  // Optimistic update for quick marking Present / Absent / Cancelled for today
   const quickMarkMutation = useMutation({
     mutationFn: ({
       subjectId,
@@ -139,68 +139,41 @@ export function AttendancePage() {
         status,
       }),
     onMutate: async ({ subjectId, status }) => {
-      await queryClient.cancelQueries({ queryKey: attendanceKeys.summary });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: attendanceKeys.summary }),
+        queryClient.cancelQueries({ queryKey: dashboardKeys.all }),
+      ]);
       const previousSummary = queryClient.getQueryData<AttendanceSummaryData>(
         attendanceKeys.summary,
       );
+      const previousDashboard = queryClient.getQueryData<DashboardDto>(dashboardKeys.all);
 
-      if (previousSummary && status !== 'cancelled') {
-        let overallAttended = 0;
-        let overallTotalHeld = 0;
-        let subjectsBelowTarget = 0;
+      if (previousSummary) {
+        queryClient.setQueryData<AttendanceSummaryData>(
+          attendanceKeys.summary,
+          applyOptimisticAttendanceSummary(previousSummary, subjectId, status),
+        );
+      }
 
-        const nextSubjects = previousSummary.subjects.map((item) => {
-          if (item.subjectId !== subjectId) {
-            overallAttended += item.attended;
-            overallTotalHeld += item.totalHeld;
-            if (item.isBelowTarget) subjectsBelowTarget += 1;
-            return item;
-          }
-
-          const nextAttended = item.attended + (status === 'present' ? 1 : 0);
-          const nextTotalHeld = item.totalHeld + 1;
-          const metrics = calculateAttendanceMetrics(
-            nextAttended,
-            nextTotalHeld,
-            item.targetPercentage,
-          );
-
-          overallAttended += metrics.attended;
-          overallTotalHeld += metrics.totalHeld;
-          if (metrics.isBelowTarget) subjectsBelowTarget += 1;
-
-          return {
-            ...item,
-            attended: metrics.attended,
-            totalHeld: metrics.totalHeld,
-            percentage: metrics.percentage,
-            classesCanMiss: metrics.classesCanMiss,
-            classesMustAttend: metrics.classesMustAttend,
-            isBelowTarget: metrics.isBelowTarget,
-          };
-        });
-
-        const overallPercentage =
-          overallTotalHeld === 0
-            ? 0
-            : Math.round((overallAttended / overallTotalHeld) * 100 * 100) / 100;
-
-        queryClient.setQueryData<AttendanceSummaryData>(attendanceKeys.summary, {
-          overall: {
-            attended: overallAttended,
-            totalHeld: overallTotalHeld,
-            percentage: overallPercentage,
-            subjectsBelowTarget,
-          },
-          subjects: nextSubjects,
+      if (previousDashboard) {
+        queryClient.setQueryData<DashboardDto>(dashboardKeys.all, {
+          ...previousDashboard,
+          attendance: applyOptimisticAttendanceSummary(
+            previousDashboard.attendance,
+            subjectId,
+            status,
+          ),
         });
       }
 
-      return { previousSummary };
+      return { previousSummary, previousDashboard };
     },
     onError: (error, _vars, context) => {
       if (context?.previousSummary) {
         queryClient.setQueryData(attendanceKeys.summary, context.previousSummary);
+      }
+      if (context?.previousDashboard) {
+        queryClient.setQueryData(dashboardKeys.all, context.previousDashboard);
       }
       toast({
         variant: 'error',

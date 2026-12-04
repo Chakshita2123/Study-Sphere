@@ -24,7 +24,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { SubjectAttendanceSummary, SubjectDto } from '@shared/types/domain';
+import type { SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
 import { dashboardKeys, getDashboardApi } from '../api/dashboard.api';
 import { planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
@@ -34,12 +34,13 @@ import { Card, CardContent } from '../components/ui/card';
 import { EmptyState } from '../components/ui/empty-state';
 import { ErrorState } from '../components/ui/error-state';
 import { PriorityBadge } from '../components/ui/priority-badge';
-import { ProgressRing, type ProgressRingTone } from '../components/ui/progress-ring';
+import { ProgressRing } from '../components/ui/progress-ring';
 import { SectionCard } from '../components/ui/section-card';
 import { SkeletonCard } from '../components/ui/skeleton-card';
 import { StatCard } from '../components/ui/stat-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
+import { getAttendanceRingTone } from '../lib/attendanceMath';
 import { cn } from '../lib/utils';
 
 function getGreetingByHour(timeZone: string): string {
@@ -53,14 +54,6 @@ function getGreetingByHour(timeZone: string): string {
   if (hour >= 12 && hour < 17) return 'Good afternoon';
   if (hour >= 17 && hour < 22) return 'Good evening';
   return 'Burning the midnight oil';
-}
-
-function getAttendanceRingTone(item: SubjectAttendanceSummary): ProgressRingTone {
-  if (item.totalHeld === 0) return 'brand';
-  if (item.isBelowTarget) {
-    return item.targetPercentage - item.percentage > 6 ? 'danger' : 'warning';
-  }
-  return item.classesCanMiss === 0 ? 'warning' : 'success';
 }
 
 function getDeadlineUrgency(
@@ -194,7 +187,6 @@ export function DashboardPage() {
   const planStudyBlocks = data.todayPlan?.blocks.filter((b) => b.type === 'study') ?? [];
   const planDoneCount = planStudyBlocks.filter((b) => b.status === 'done').length;
 
-  // Top 3 priorities for the Today hero
   const topPriorities =
     planStudyBlocks.length > 0
       ? planStudyBlocks.slice(0, 3).map((b) => ({

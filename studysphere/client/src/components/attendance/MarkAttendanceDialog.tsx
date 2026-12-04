@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -55,7 +56,7 @@ export function MarkAttendanceDialog({
     formState: { errors },
   } = useForm<MarkAttendanceValues>({
     resolver: zodResolver(markAttendanceSchema),
-    values: {
+    defaultValues: {
       subjectId: defaultSubjectId || subjects[0]?.id || '',
       dateKey: defaultDateKey || todayKey,
       slot: '1',
@@ -63,6 +64,17 @@ export function MarkAttendanceDialog({
       note: '',
     },
   });
+
+  useEffect(() => {
+    if (!open) return;
+    reset({
+      subjectId: defaultSubjectId || subjects[0]?.id || '',
+      dateKey: defaultDateKey || todayKey,
+      slot: '1',
+      status: 'present',
+      note: '',
+    });
+  }, [open, defaultSubjectId, defaultDateKey, subjects, todayKey, reset]);
 
   const mutation = useMutation({
     mutationFn: (values: MarkAttendanceValues) =>
