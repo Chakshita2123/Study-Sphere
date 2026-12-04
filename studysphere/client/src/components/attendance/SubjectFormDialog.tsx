@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { SubjectDto } from '@shared/types/domain';
 import { attendanceKeys } from '../../api/attendance.api';
 import { ApiClientError } from '../../api/client';
+import { dashboardKeys } from '../../api/dashboard.api';
 import { createSubjectApi, subjectKeys, updateSubjectApi } from '../../api/subjects.api';
 import { useAuth } from '../../context/AuthContext';
 import { cn } from '../../lib/utils';
@@ -95,6 +96,7 @@ export function SubjectFormDialog({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
       void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({
         variant: 'success',
         title: editingSubject ? 'Subject updated' : 'Subject added',
@@ -133,7 +135,9 @@ export function SubjectFormDialog({
               {...register('name')}
             />
             {errors.name && (
-              <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.name.message}
+              </p>
             )}
           </div>
 
@@ -146,7 +150,9 @@ export function SubjectFormDialog({
               {...register('code')}
             />
             {errors.code && (
-              <p className="mt-1 text-xs text-destructive">{errors.code.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.code.message}
+              </p>
             )}
           </div>
         </div>
@@ -195,7 +201,9 @@ export function SubjectFormDialog({
               {...register('attendanceTarget', { valueAsNumber: true })}
             />
             {errors.attendanceTarget && (
-              <p className="mt-1 text-xs text-destructive">{errors.attendanceTarget.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.attendanceTarget.message}
+              </p>
             )}
           </div>
 
@@ -210,7 +218,7 @@ export function SubjectFormDialog({
               {...register('weeklyStudyTargetHours', { valueAsNumber: true })}
             />
             {errors.weeklyStudyTargetHours && (
-              <p className="mt-1 text-xs text-destructive">
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
                 {errors.weeklyStudyTargetHours.message}
               </p>
             )}

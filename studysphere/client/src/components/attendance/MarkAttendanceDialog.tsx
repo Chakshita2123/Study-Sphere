@@ -6,7 +6,9 @@ import { z } from 'zod';
 import type { SubjectDto } from '@shared/types/domain';
 import { attendanceKeys, createAttendanceApi } from '../../api/attendance.api';
 import { ApiClientError } from '../../api/client';
+import { dashboardKeys } from '../../api/dashboard.api';
 import { useAuth } from '../../context/AuthContext';
+import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Input, Label, Select } from '../ui/input';
@@ -31,6 +33,7 @@ interface MarkAttendanceDialogProps {
   onClose: () => void;
   subjects: SubjectDto[];
   defaultSubjectId?: string;
+  defaultDateKey?: string;
 }
 
 export function MarkAttendanceDialog({
@@ -38,6 +41,7 @@ export function MarkAttendanceDialog({
   onClose,
   subjects,
   defaultSubjectId,
+  defaultDateKey,
 }: MarkAttendanceDialogProps) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -53,7 +57,7 @@ export function MarkAttendanceDialog({
     resolver: zodResolver(markAttendanceSchema),
     values: {
       subjectId: defaultSubjectId || subjects[0]?.id || '',
-      dateKey: todayKey,
+      dateKey: defaultDateKey || todayKey,
       slot: '1',
       status: 'present',
       note: '',
@@ -71,6 +75,7 @@ export function MarkAttendanceDialog({
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Attendance recorded' });
       reset();
       onClose();
@@ -107,24 +112,46 @@ export function MarkAttendanceDialog({
             ))}
           </Select>
           {errors.subjectId && (
-            <p className="mt-1 text-xs text-destructive">{errors.subjectId.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.subjectId.message}
+            </p>
           )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
             <Label htmlFor="att-date">Date</Label>
-            <Input id="att-date" type="date" {...register('dateKey')} />
+            <Input
+              id="att-date"
+              type="date"
+              className={cn(
+                errors.dateKey &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('dateKey')}
+            />
             {errors.dateKey && (
-              <p className="mt-1 text-xs text-destructive">{errors.dateKey.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.dateKey.message}
+              </p>
             )}
           </div>
 
           <div>
             <Label htmlFor="att-slot">Slot</Label>
-            <Input id="att-slot" placeholder="1 / Lab / 10:00" {...register('slot')} />
+            <Input
+              id="att-slot"
+              placeholder="1 / Lab / 10:00"
+              className={cn(
+                errors.slot &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('slot')}
+            />
             {errors.slot && (
-              <p className="mt-1 text-xs text-destructive">{errors.slot.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.slot.message}
+              </p>
             )}
           </div>
 

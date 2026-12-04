@@ -19,6 +19,8 @@ export interface AttendanceSummaryData {
 export interface ListAttendanceParams {
   subjectId?: string;
   status?: AttendanceStatus | '';
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 }
@@ -47,6 +49,8 @@ export function listAttendanceApi(
   const search = new URLSearchParams();
   if (params.subjectId) search.set('subjectId', params.subjectId);
   if (params.status) search.set('status', params.status);
+  if (params.from) search.set('from', params.from);
+  if (params.to) search.set('to', params.to);
   if (params.page) search.set('page', String(params.page));
   if (params.limit) search.set('limit', String(params.limit));
 

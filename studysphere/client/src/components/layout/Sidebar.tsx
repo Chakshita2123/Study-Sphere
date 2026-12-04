@@ -140,7 +140,7 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
         <div
           className={cn(
             'flex items-center rounded-card bg-muted/70 p-2.5',
-            collapsed ? 'justify-center' : 'gap-3',
+            collapsed ? 'flex-col gap-2' : 'gap-3',
           )}
         >
           <div
@@ -149,7 +149,7 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
           >
             {initials}
           </div>
-          {!collapsed && (
+          {!collapsed ? (
             <>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{user?.name}</p>
@@ -167,6 +167,16 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
                 <LogOut className="h-4 w-4" />
               </button>
             </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title="Sign out"
+              aria-label="Sign out"
+              className="rounded-sm p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           )}
         </div>
       </div>

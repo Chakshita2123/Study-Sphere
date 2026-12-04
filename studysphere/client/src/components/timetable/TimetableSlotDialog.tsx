@@ -5,24 +5,30 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import type { SubjectDto, TimetableSlotDto } from '@shared/types/domain';
 import { ApiClientError } from '../../api/client';
+import { dashboardKeys } from '../../api/dashboard.api';
 import {
   createTimetableSlotApi,
   timetableKeys,
   updateTimetableSlotApi,
 } from '../../api/timetable.api';
+import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Input, Label, Select } from '../ui/input';
 import { useToast } from '../ui/toast';
 
-export const DAYS_OF_WEEK: Array<{ value: 0 | 1 | 2 | 3 | 4 | 5 | 6; label: string }> = [
-  { value: 1, label: 'Monday' },
-  { value: 2, label: 'Tuesday' },
-  { value: 3, label: 'Wednesday' },
-  { value: 4, label: 'Thursday' },
-  { value: 5, label: 'Friday' },
-  { value: 6, label: 'Saturday' },
-  { value: 0, label: 'Sunday' },
+export const DAYS_OF_WEEK: Array<{
+  value: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  label: string;
+  short: string;
+}> = [
+  { value: 1, label: 'Monday', short: 'Mon' },
+  { value: 2, label: 'Tuesday', short: 'Tue' },
+  { value: 3, label: 'Wednesday', short: 'Wed' },
+  { value: 4, label: 'Thursday', short: 'Thu' },
+  { value: 5, label: 'Friday', short: 'Fri' },
+  { value: 6, label: 'Saturday', short: 'Sat' },
+  { value: 0, label: 'Sunday', short: 'Sun' },
 ];
 
 const slotSchema = z
@@ -97,6 +103,7 @@ export function TimetableSlotDialog({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: timetableKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({
         variant: 'success',
         title: editingSlot ? 'Class slot updated' : 'Class added to timetable',
@@ -131,7 +138,9 @@ export function TimetableSlotDialog({
             ))}
           </Select>
           {errors.subjectId && (
-            <p className="mt-1 text-xs text-destructive">{errors.subjectId.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.subjectId.message}
+            </p>
           )}
         </div>
 
@@ -156,17 +165,37 @@ export function TimetableSlotDialog({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label htmlFor="tt-start">Start Time</Label>
-            <Input id="tt-start" type="time" {...register('startTime')} />
+            <Input
+              id="tt-start"
+              type="time"
+              className={cn(
+                errors.startTime &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('startTime')}
+            />
             {errors.startTime && (
-              <p className="mt-1 text-xs text-destructive">{errors.startTime.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.startTime.message}
+              </p>
             )}
           </div>
 
           <div>
             <Label htmlFor="tt-end">End Time</Label>
-            <Input id="tt-end" type="time" {...register('endTime')} />
+            <Input
+              id="tt-end"
+              type="time"
+              className={cn(
+                errors.endTime &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('endTime')}
+            />
             {errors.endTime && (
-              <p className="mt-1 text-xs text-destructive">{errors.endTime.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.endTime.message}
+              </p>
             )}
           </div>
         </div>
@@ -175,7 +204,7 @@ export function TimetableSlotDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" variant="gradient" disabled={mutation.isPending}>
             {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             {editingSlot ? 'Save Changes' : 'Add Class'}
           </Button>

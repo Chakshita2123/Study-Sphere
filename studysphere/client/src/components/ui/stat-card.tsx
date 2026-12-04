@@ -15,18 +15,18 @@ interface StatCardProps {
 
 const TONE_ICON_STYLES: Record<StatTone, string> = {
   default: 'bg-primary/10 text-primary',
-  success: 'bg-success/10 text-success',
-  warning: 'bg-warning/15 text-amber-600 dark:text-warning',
-  danger: 'bg-destructive/10 text-destructive',
-  info: 'bg-info/10 text-info',
+  success: 'bg-success/10 text-emerald-700 dark:text-success',
+  warning: 'bg-warning/15 text-amber-700 dark:text-warning',
+  danger: 'bg-destructive/10 text-red-700 dark:text-destructive',
+  info: 'bg-info/10 text-sky-700 dark:text-info',
 };
 
 const TONE_VALUE_STYLES: Record<StatTone, string> = {
   default: 'text-foreground',
-  success: 'text-success',
-  warning: 'text-amber-600 dark:text-warning',
-  danger: 'text-destructive',
-  info: 'text-info',
+  success: 'text-emerald-700 dark:text-success',
+  warning: 'text-amber-700 dark:text-warning',
+  danger: 'text-red-700 dark:text-destructive',
+  info: 'text-sky-700 dark:text-info',
 };
 
 export function StatCard({

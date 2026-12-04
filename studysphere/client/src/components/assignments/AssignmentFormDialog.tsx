@@ -10,8 +10,10 @@ import {
   updateAssignmentApi,
 } from '../../api/assignments.api';
 import { ApiClientError } from '../../api/client';
+import { dashboardKeys } from '../../api/dashboard.api';
+import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
-import { Dialog } from '../ui/dialog';
+import { SideSheet } from '../ui/dialog';
 import { Input, Label, Select, Textarea } from '../ui/input';
 import { useToast } from '../ui/toast';
 
@@ -100,6 +102,7 @@ export function AssignmentFormDialog({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: assignmentKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({
         variant: 'success',
         title: editingAssignment ? 'Assignment updated' : 'Assignment created',
@@ -122,7 +125,7 @@ export function AssignmentFormDialog({
   };
 
   return (
-    <Dialog
+    <SideSheet
       open={open}
       onClose={onClose}
       title={editingAssignment ? 'Edit Assignment' : 'New Assignment'}
@@ -131,7 +134,14 @@ export function AssignmentFormDialog({
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
           <Label htmlFor="asg-subject">Subject</Label>
-          <Select id="asg-subject" {...register('subjectId')}>
+          <Select
+            id="asg-subject"
+            className={cn(
+              errors.subjectId &&
+                'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+            )}
+            {...register('subjectId')}
+          >
             {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.code} — {subject.name}
@@ -139,7 +149,9 @@ export function AssignmentFormDialog({
             ))}
           </Select>
           {errors.subjectId && (
-            <p className="mt-1 text-xs text-destructive">{errors.subjectId.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.subjectId.message}
+            </p>
           )}
         </div>
 
@@ -147,11 +159,17 @@ export function AssignmentFormDialog({
           <Label htmlFor="asg-title">Title</Label>
           <Input
             id="asg-title"
-            placeholder="e.g., Implement Producer-Consumer in C"
+            placeholder="e.g., B+ Tree Indexing Lab"
+            className={cn(
+              errors.title &&
+                'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+            )}
             {...register('title')}
           />
           {errors.title && (
-            <p className="mt-1 text-xs text-destructive">{errors.title.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.title.message}
+            </p>
           )}
         </div>
 
@@ -162,14 +180,29 @@ export function AssignmentFormDialog({
             placeholder="Submission requirements, rubric notes..."
             {...register('description')}
           />
+          {errors.description && (
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.description.message}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="asg-due">Due Date & Time</Label>
-            <Input id="asg-due" type="datetime-local" {...register('dueDateLocal')} />
+            <Label htmlFor="asg-due">Due Date &amp; Time</Label>
+            <Input
+              id="asg-due"
+              type="datetime-local"
+              className={cn(
+                errors.dueDateLocal &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('dueDateLocal')}
+            />
             {errors.dueDateLocal && (
-              <p className="mt-1 text-xs text-destructive">{errors.dueDateLocal.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.dueDateLocal.message}
+              </p>
             )}
           </div>
 
@@ -181,10 +214,16 @@ export function AssignmentFormDialog({
               step="0.25"
               min={0.25}
               max={100}
+              className={cn(
+                errors.estimatedHours &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
               {...register('estimatedHours', { valueAsNumber: true })}
             />
             {errors.estimatedHours && (
-              <p className="mt-1 text-xs text-destructive">{errors.estimatedHours.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.estimatedHours.message}
+              </p>
             )}
           </div>
         </div>
@@ -209,16 +248,16 @@ export function AssignmentFormDialog({
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="flex justify-end gap-2 border-t pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" variant="gradient" disabled={mutation.isPending}>
             {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             {editingAssignment ? 'Save Changes' : 'Create Assignment'}
           </Button>
         </div>
       </form>
-    </Dialog>
+    </SideSheet>
   );
 }

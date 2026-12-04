@@ -34,15 +34,22 @@ export function ProgressRing({
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (clamped / 100) * circumference;
 
+  const rounded = Math.round(clamped);
+  const computedAriaLabel = label
+    ? label.includes('%')
+      ? label
+      : `${label}: ${rounded}%`
+    : `${rounded}%`;
+
   return (
     <div
       className={cn('relative inline-flex items-center justify-center', className)}
       style={{ width: size, height: size }}
       role="progressbar"
-      aria-valuenow={Math.round(clamped)}
+      aria-valuenow={rounded}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-label={label ? `${label}: ${Math.round(clamped)}%` : `${Math.round(clamped)}%`}
+      aria-label={computedAriaLabel}
     >
       <svg width={size} height={size} className="-rotate-90">
         <defs>
@@ -69,7 +76,7 @@ export function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-500 ease-orbit"
+          className="transition-[stroke-dashoffset] duration-200 ease-orbit"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">

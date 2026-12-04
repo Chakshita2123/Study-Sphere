@@ -5,7 +5,9 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import type { ExamDto, SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../../api/client';
+import { dashboardKeys } from '../../api/dashboard.api';
 import { createExamApi, examKeys, updateExamApi } from '../../api/exams.api';
+import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Input, Label, Select } from '../ui/input';
@@ -85,6 +87,7 @@ export function ExamFormDialog({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: examKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({
         variant: 'success',
         title: editingExam ? 'Exam updated' : 'Exam scheduled',
@@ -119,7 +122,9 @@ export function ExamFormDialog({
             ))}
           </Select>
           {errors.subjectId && (
-            <p className="mt-1 text-xs text-destructive">{errors.subjectId.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.subjectId.message}
+            </p>
           )}
         </div>
 
@@ -128,19 +133,35 @@ export function ExamFormDialog({
           <Input
             id="ex-title"
             placeholder="e.g., Mid-Semester Exam"
+            className={cn(
+              errors.title &&
+                'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+            )}
             {...register('title')}
           />
           {errors.title && (
-            <p className="mt-1 text-xs text-destructive">{errors.title.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.title.message}
+            </p>
           )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="sm:col-span-2">
-            <Label htmlFor="ex-date">Date & Time</Label>
-            <Input id="ex-date" type="datetime-local" {...register('dateLocal')} />
+            <Label htmlFor="ex-date">Date &amp; Time</Label>
+            <Input
+              id="ex-date"
+              type="datetime-local"
+              className={cn(
+                errors.dateLocal &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('dateLocal')}
+            />
             {errors.dateLocal && (
-              <p className="mt-1 text-xs text-destructive">{errors.dateLocal.message}</p>
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.dateLocal.message}
+              </p>
             )}
           </div>
 
@@ -161,10 +182,16 @@ export function ExamFormDialog({
             type="number"
             min={0}
             max={100}
+            className={cn(
+              errors.weightage &&
+                'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+            )}
             {...register('weightage', { valueAsNumber: true })}
           />
           {errors.weightage && (
-            <p className="mt-1 text-xs text-destructive">{errors.weightage.message}</p>
+            <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+              {errors.weightage.message}
+            </p>
           )}
         </div>
 
@@ -172,7 +199,7 @@ export function ExamFormDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" variant="gradient" disabled={mutation.isPending}>
             {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
             {editingExam ? 'Save Changes' : 'Schedule Exam'}
           </Button>

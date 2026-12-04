@@ -17,6 +17,7 @@ import { Button } from '../components/ui/button';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { SideSheet } from '../components/ui/dialog';
 import { EmptyState } from '../components/ui/empty-state';
+import { ErrorState } from '../components/ui/error-state';
 import { Input, Label, Select, Textarea } from '../components/ui/input';
 import { PageHeader } from '../components/ui/page-header';
 import { PriorityBadge } from '../components/ui/priority-badge';
@@ -50,22 +51,22 @@ export function StyleGuidePage() {
     <div className="min-h-screen bg-background text-foreground">
       {/* Top Preview Bar */}
       <div className="sticky top-0 z-30 border-b bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-control bg-orbit-gradient text-white shadow-orbit-sm">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-orbit-gradient text-white shadow-orbit-sm">
               <GraduationCap className="h-5 w-5" />
             </div>
-            <div>
-              <p className="font-display text-base font-bold leading-none">
+            <div className="min-w-0">
+              <p className="truncate font-display text-base font-bold leading-none">
                 StudySphere · <span className="text-orbit-gradient">Orbit</span>
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 Design System &amp; Component Preview
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <Link to="/dashboard">
               <Button variant="outline" size="sm">
                 Open App
@@ -81,12 +82,12 @@ export function StyleGuidePage() {
               {theme === 'dark' ? (
                 <>
                   <Sun className="h-4 w-4 text-warning" />
-                  Light mode
+                  <span className="hidden sm:inline">Light mode</span>
                 </>
               ) : (
                 <>
                   <Moon className="h-4 w-4 text-primary" />
-                  Dark mode
+                  <span className="hidden sm:inline">Dark mode</span>
                 </>
               )}
             </Button>
@@ -288,7 +289,7 @@ export function StyleGuidePage() {
             <div className="space-y-5">
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Buttons
+                  Toast Feedback &amp; Buttons
                 </p>
                 <div className="flex flex-wrap gap-2.5">
                   <Button variant="gradient">
@@ -300,6 +301,47 @@ export function StyleGuidePage() {
                   <Button variant="outline">Outline</Button>
                   <Button variant="ghost">Ghost</Button>
                   <Button variant="destructive">Delete</Button>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      toast({
+                        variant: 'success',
+                        title: 'Assignment saved',
+                        description: 'B+ Tree Indexing Lab added to CS302.',
+                      })
+                    }
+                  >
+                    Success Toast
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      toast({
+                        variant: 'info',
+                        title: 'Deterministic fallback active',
+                        description: 'Schedule built using local priority scoring.',
+                      })
+                    }
+                  >
+                    Info Toast
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      toast({
+                        variant: 'error',
+                        title: 'Could not sync attendance',
+                        description: 'Check server connection and retry.',
+                      })
+                    }
+                  >
+                    Error Toast
+                  </Button>
                 </div>
               </div>
 
@@ -323,6 +365,20 @@ export function StyleGuidePage() {
               <div>
                 <Label htmlFor="sg-input">Assignment Title</Label>
                 <Input id="sg-input" placeholder="e.g., B+ Tree Indexing Lab" />
+              </div>
+              <div>
+                <Label htmlFor="sg-input-err">Inline Validation Error State</Label>
+                <Input
+                  id="sg-input-err"
+                  defaultValue=""
+                  placeholder="Required field"
+                  aria-invalid="true"
+                  aria-describedby="sg-input-err-msg"
+                  className="border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20"
+                />
+                <p id="sg-input-err-msg" className="mt-1 text-xs text-red-700 dark:text-destructive">
+                  Enter an assignment title (minimum 3 characters).
+                </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -350,13 +406,47 @@ export function StyleGuidePage() {
           </div>
         </SectionCard>
 
-        {/* 5. Skeletons, EmptyState & ConfirmDialog */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {/* 5. Radii & Shadows */}
+        <SectionCard
+          title="Radii & Soft Layered Shadows"
+          description="16px cards, 12px controls, full-round chips/rings, and low-opacity Orbit elevation."
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-card border bg-card p-4 shadow-orbit-sm">
+              <p className="text-xs font-semibold">Card Radius · 16px</p>
+              <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                rounded-card · shadow-orbit-sm
+              </p>
+            </div>
+            <div className="rounded-card border bg-card p-4 shadow-orbit-md">
+              <p className="text-xs font-semibold">Elevated Card · 16px</p>
+              <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                rounded-card · shadow-orbit-md
+              </p>
+            </div>
+            <div className="rounded-control border bg-background/80 p-4 shadow-orbit-sm">
+              <p className="text-xs font-semibold">Control Radius · 12px</p>
+              <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                rounded-control (inputs, buttons)
+              </p>
+            </div>
+            <div className="flex items-center justify-between rounded-full border bg-background/80 px-5 py-3 shadow-orbit-sm">
+              <div>
+                <p className="text-xs font-semibold">Full Round</p>
+                <p className="font-mono text-[11px] text-muted-foreground">chips &amp; rings</p>
+              </div>
+              <span className="h-3 w-3 rounded-full bg-orbit-gradient" />
+            </div>
+          </div>
+        </SectionCard>
+
+        {/* 6. Skeletons, EmptyState, ErrorState & ConfirmDialog */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold">SkeletonCard</h2>
               <Button size="sm" variant="destructive" onClick={() => setConfirmOpen(true)}>
-                Open ConfirmDialog
+                ConfirmDialog
               </Button>
             </div>
             <SkeletonCard lines={3} />
@@ -373,6 +463,21 @@ export function StyleGuidePage() {
                   <Plus className="h-4 w-4" />
                   Add Class Slot
                 </Button>
+              }
+            />
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="font-display text-lg font-semibold">ErrorState</h2>
+            <ErrorState
+              title="Could not sync timetable"
+              description="The campus API timed out. Retry to fetch your latest slots."
+              onRetry={() =>
+                toast({
+                  variant: 'info',
+                  title: 'Retrying request...',
+                  description: 'Triggered from ErrorState retry callback.',
+                })
               }
             />
           </div>

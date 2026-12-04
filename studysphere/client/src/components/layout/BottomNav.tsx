@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookCheck,
   CheckSquare,
@@ -18,6 +18,15 @@ const PRIMARY_ROUTES = ['/dashboard', '/attendance', '/assignments'];
 export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false);
   const { logout } = useAuth();
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [moreOpen]);
 
   const secondaryItems = NAV_ITEMS.filter(
     (item) => !PRIMARY_ROUTES.includes(item.to) && item.to !== '/plan',
@@ -129,20 +138,22 @@ export function BottomNav() {
           to="/assignments"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
               isActive ? 'text-primary' : 'text-muted-foreground',
             )
           }
         >
           <CheckSquare className="h-4 w-4" />
-          <span>Tasks</span>
+          <span>Assignments</span>
         </NavLink>
 
         <button
           type="button"
           onClick={() => setMoreOpen((prev) => !prev)}
+          aria-expanded={moreOpen}
+          aria-label="More navigation options"
           className={cn(
-            'flex flex-col items-center justify-center gap-1 text-[11px] font-medium',
+            'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
             moreOpen ? 'text-primary' : 'text-muted-foreground',
           )}
         >

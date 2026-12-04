@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronLeft,
@@ -13,8 +14,10 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
-import type { SubjectDto } from '@shared/types/domain';
+import { z } from 'zod';
+import type { NoteDto, SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
 import {
   deleteNoteApi,
@@ -24,17 +27,28 @@ import {
   uploadNoteApi,
 } from '../api/notes.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
-import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { Dialog } from '../components/ui/dialog';
 import { EmptyState } from '../components/ui/empty-state';
+import { ErrorState } from '../components/ui/error-state';
 import { Input, Label, Select } from '../components/ui/input';
-import { CardSkeleton } from '../components/ui/skeleton';
+import { PageHeader } from '../components/ui/page-header';
+import { SkeletonCard } from '../components/ui/skeleton-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
+import { cn } from '../lib/utils';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+const uploadNoteSchema = z.object({
+  subjectId: z.string().min(1, 'Select a subject'),
+  title: z.string().trim().min(1, 'Enter a note title').max(140),
+  tags: z.string().trim().max(200),
+});
+
+type UploadNoteFormValues = z.infer<typeof uploadNoteSchema>;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -49,10 +63,10 @@ export function NotesPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [uploadSubjectId, setUploadSubjectId] = useState('');
-  const [uploadTitle, setUploadTitle] = useState('');
-  const [uploadTags, setUploadTags] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [openingNoteId, setOpeningNoteId] = useState<string | null>(null);
+  const [noteToDelete, setNoteToDelete] = useState<NoteDto | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSubjectId, setFilterSubjectId] = useState('');
@@ -87,16 +101,30 @@ export function NotesPage() {
     return map;
   }, [subjects]);
 
-  const effectiveUploadSubjectId = uploadSubjectId || subjects[0]?.id || '';
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    getValues,
+    reset,
+    formState: { errors },
+  } = useForm<UploadNoteFormValues>({
+    resolver: zodResolver(uploadNoteSchema),
+    values: {
+      subjectId: subjects[0]?.id ?? '',
+      title: '',
+      tags: '',
+    },
+  });
 
   const uploadMutation = useMutation({
     mutationFn: uploadNoteApi,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: noteKeys.all });
       toast({ variant: 'success', title: 'PDF note uploaded' });
-      setUploadTitle('');
-      setUploadTags('');
+      reset({ subjectId: subjects[0]?.id ?? '', title: '', tags: '' });
       setSelectedFile(null);
+      setFileError(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
       setUploadOpen(false);
     },
@@ -112,45 +140,56 @@ export function NotesPage() {
   const deleteMutation = useMutation({
     mutationFn: deleteNoteApi,
     onSuccess: () => {
+      setNoteToDelete(null);
       void queryClient.invalidateQueries({ queryKey: noteKeys.all });
       toast({ variant: 'success', title: 'Note deleted' });
+    },
+    onError: (err) => {
+      toast({
+        variant: 'error',
+        title: 'Failed to delete note',
+        description: err instanceof ApiClientError ? err.message : 'Please try again.',
+      });
     },
   });
 
   const handleFileChange = (file: File | null) => {
+    setFileError(null);
     if (!file) {
       setSelectedFile(null);
       return;
     }
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      toast({ variant: 'error', title: 'Only PDF files (.pdf) are allowed' });
+      setFileError('Only PDF files (.pdf) are allowed.');
+      setSelectedFile(null);
       return;
     }
     if (file.size > MAX_PDF_BYTES) {
-      toast({ variant: 'error', title: 'File exceeds 10 MB limit' });
+      setFileError('File exceeds the 10 MB size limit.');
+      setSelectedFile(null);
       return;
     }
     setSelectedFile(file);
-    if (!uploadTitle.trim()) {
-      setUploadTitle(file.name.replace(/\.pdf$/i, ''));
+    if (!getValues('title').trim()) {
+      setValue('title', file.name.replace(/\.pdf$/i, ''), { shouldValidate: true });
     }
   };
 
-  const handleUploadSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!effectiveUploadSubjectId || !selectedFile || !uploadTitle.trim()) {
-      toast({ variant: 'error', title: 'Select a subject, title, and PDF file' });
+  const onUploadSubmit = (values: UploadNoteFormValues) => {
+    if (!selectedFile) {
+      setFileError('Choose a PDF file to upload.');
       return;
     }
     uploadMutation.mutate({
-      subjectId: effectiveUploadSubjectId,
-      title: uploadTitle.trim(),
-      tags: uploadTags,
+      subjectId: values.subjectId,
+      title: values.title,
+      tags: values.tags,
       file: selectedFile,
     });
   };
 
   const handleOpenPdf = async (noteId: string, fileName: string) => {
+    setOpeningNoteId(noteId);
     try {
       await openNotePdfApi(noteId, fileName);
     } catch (err) {
@@ -159,6 +198,8 @@ export function NotesPage() {
         title: 'Could not open PDF',
         description: err instanceof ApiClientError ? err.message : 'Try again.',
       });
+    } finally {
+      setOpeningNoteId(null);
     }
   };
 
@@ -168,10 +209,23 @@ export function NotesPage() {
   if (subjectsQuery.isLoading || notesQuery.isLoading) {
     return (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <CardSkeleton />
-        <CardSkeleton />
-        <CardSkeleton />
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={3} />
       </div>
+    );
+  }
+
+  if (subjectsQuery.isError || notesQuery.isError) {
+    return (
+      <ErrorState
+        title="Could not load Notes Library"
+        description="Unable to fetch your uploaded PDF notes right now."
+        onRetry={() => {
+          void subjectsQuery.refetch();
+          void notesQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -183,7 +237,7 @@ export function NotesPage() {
         description="PDF notes are organized by subject and searchable by title or tag."
         action={
           <Link to="/attendance">
-            <Button>Go to Subjects & Attendance</Button>
+            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
           </Link>
         }
       />
@@ -192,19 +246,17 @@ export function NotesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Notes Library</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Store and search your PDF lecture notes, cheat sheets, and handouts (up to 10 MB each).
-          </p>
-        </div>
-
-        <Button onClick={() => setUploadOpen(true)}>
-          <Upload className="h-4 w-4" />
-          Upload PDF
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow="Study Vault"
+        title="Notes Library"
+        description="Store and search your PDF lecture notes, cheat sheets, and handouts (up to 10 MB each)."
+        actions={
+          <Button variant="gradient" onClick={() => setUploadOpen(true)}>
+            <Upload className="h-4 w-4" />
+            Upload PDF
+          </Button>
+        }
+      />
 
       {/* Search & Filters */}
       <Card>
@@ -213,6 +265,7 @@ export function NotesPage() {
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search by title, filename, or tag..."
+              aria-label="Search notes"
               className="pl-9"
               value={searchQuery}
               onChange={(e) => {
@@ -243,6 +296,7 @@ export function NotesPage() {
               <Tag className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Filter by tag (e.g., midsem)"
+                aria-label="Filter by tag"
                 className="pl-9"
                 value={filterTag}
                 onChange={(e) => {
@@ -276,7 +330,7 @@ export function NotesPage() {
           title="No PDF notes found"
           description="Upload syllabus slides, handwritten scans, or summary PDFs to keep them searchable."
           action={
-            <Button onClick={() => setUploadOpen(true)}>
+            <Button variant="gradient" onClick={() => setUploadOpen(true)}>
               <Plus className="h-4 w-4" />
               Upload First PDF
             </Button>
@@ -292,66 +346,80 @@ export function NotesPage() {
                 month: 'short',
                 day: 'numeric',
               }).format(new Date(note.createdAt));
+              const isOpening = openingNoteId === note.id;
 
               return (
-                <Card key={note.id} className="flex flex-col justify-between">
-                  <CardContent className="space-y-3 p-5">
-                    <div className="flex items-start justify-between gap-2">
-                      {subj && (
-                        <Badge
-                          variant="outline"
-                          style={{ borderColor: subj.color, color: subj.color }}
-                        >
-                          {subj.code}
-                        </Badge>
-                      )}
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatBytes(note.fileSizeBytes)} · {uploadedLabel}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="line-clamp-2 text-base font-semibold">{note.title}</h3>
-                      <p className="mt-1 truncate text-xs text-muted-foreground">
-                        {note.originalFileName}
-                      </p>
-                    </div>
-
-                    {note.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {note.tags.map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => {
-                              setFilterTag(tag);
-                              setPage(1);
-                            }}
-                            className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-primary"
-                          >
-                            #{tag}
-                          </button>
-                        ))}
+                <Card
+                  key={note.id}
+                  className="flex flex-col justify-between hover:shadow-orbit-md"
+                >
+                  <CardContent className="flex flex-1 flex-col justify-between space-y-4 p-5">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        {subj && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-0.5 text-xs font-semibold">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: subj.color }}
+                            />
+                            {subj.code}
+                          </span>
+                        )}
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(note.fileSizeBytes)} · {uploadedLabel}
+                        </span>
                       </div>
-                    )}
 
-                    <div className="flex items-center justify-between gap-2 pt-2">
+                      <div>
+                        <h3 className="line-clamp-2 font-display text-base font-semibold leading-snug">
+                          {note.title}
+                        </h3>
+                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                          {note.originalFileName}
+                        </p>
+                      </div>
+
+                      {note.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {note.tags.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => {
+                                setFilterTag(tag);
+                                setPage(1);
+                              }}
+                              className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-primary"
+                            >
+                              #{tag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t pt-3">
                       <Button
                         size="sm"
                         variant="outline"
                         className="flex-1"
+                        disabled={isOpening}
                         onClick={() => void handleOpenPdf(note.id, note.originalFileName)}
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open PDF
+                        {isOpening ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        )}
+                        {isOpening ? 'Opening...' : 'Open PDF'}
                       </Button>
                       <Button
                         size="icon"
                         variant="ghost"
                         aria-label={`Delete ${note.title}`}
-                        onClick={() => deleteMutation.mutate(note.id)}
+                        onClick={() => setNoteToDelete(note)}
                       >
-                        <Trash2 className="h-4 w-4 text-destructive" />
+                        <Trash2 className="h-4 w-4 text-red-700 dark:text-destructive" />
                       </Button>
                     </div>
                   </CardContent>
@@ -362,7 +430,7 @@ export function NotesPage() {
 
           {meta && meta.totalPages > 1 && (
             <div className="flex items-center justify-between pt-2 text-xs text-muted-foreground">
-              <span>
+              <span className="tabular-nums">
                 Page {meta.page} of {meta.totalPages} ({meta.total} notes)
               </span>
               <div className="flex items-center gap-2">
@@ -396,20 +464,21 @@ export function NotesPage() {
         title="Upload PDF Note"
         description="Attach a PDF document up to 10 MB with subject and search tags."
       >
-        <form onSubmit={handleUploadSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit(onUploadSubmit)} className="space-y-4">
           <div>
             <Label htmlFor="note-subject">Subject</Label>
-            <Select
-              id="note-subject"
-              value={effectiveUploadSubjectId}
-              onChange={(e) => setUploadSubjectId(e.target.value)}
-            >
+            <Select id="note-subject" {...register('subjectId')}>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} — {s.name}
                 </option>
               ))}
             </Select>
+            {errors.subjectId && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.subjectId.message}
+              </p>
+            )}
           </div>
 
           <div>
@@ -422,9 +491,12 @@ export function NotesPage() {
               onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
             />
             {selectedFile && (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                 Selected: {selectedFile.name} ({formatBytes(selectedFile.size)})
               </p>
+            )}
+            {fileError && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">{fileError}</p>
             )}
           </div>
 
@@ -433,9 +505,17 @@ export function NotesPage() {
             <Input
               id="note-title"
               placeholder="e.g., Unit 3 Deadlocks & Semaphores"
-              value={uploadTitle}
-              onChange={(e) => setUploadTitle(e.target.value)}
+              className={cn(
+                errors.title &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('title')}
             />
+            {errors.title && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.title.message}
+              </p>
+            )}
           </div>
 
           <div>
@@ -443,22 +523,38 @@ export function NotesPage() {
             <Input
               id="note-tags"
               placeholder="e.g., midsem, unit3, slides"
-              value={uploadTags}
-              onChange={(e) => setUploadTags(e.target.value)}
+              {...register('tags')}
             />
+            {errors.tags && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.tags.message}
+              </p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setUploadOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={uploadMutation.isPending}>
+            <Button type="submit" variant="gradient" disabled={uploadMutation.isPending}>
               {uploadMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Upload PDF
             </Button>
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(noteToDelete)}
+        onClose={() => setNoteToDelete(null)}
+        onConfirm={() => {
+          if (noteToDelete) deleteMutation.mutate(noteToDelete.id);
+        }}
+        title={noteToDelete ? `Delete "${noteToDelete.title}"?` : 'Delete note?'}
+        description="This permanently removes the PDF note from your StudySphere vault."
+        confirmLabel="Delete Note"
+        isPending={deleteMutation.isPending}
+      />
     </div>
   );
 }

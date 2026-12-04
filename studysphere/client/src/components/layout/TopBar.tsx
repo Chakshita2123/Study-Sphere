@@ -39,8 +39,15 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
         setMenuOpen(false);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
     window.addEventListener('mousedown', handleOutside);
-    return () => window.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEscape);
+    };
   }, [menuOpen]);
 
   return (
@@ -54,9 +61,9 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
           >
             <GraduationCap className="h-4 w-4" />
           </Link>
-          <h2 className="truncate font-display text-lg font-bold tracking-tight sm:text-xl">
+          <p className="truncate font-display text-lg font-bold tracking-tight sm:text-xl">
             {title}
-          </h2>
+          </p>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5">
@@ -97,6 +104,7 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Open user menu"
+              aria-haspopup="menu"
               aria-expanded={menuOpen}
               className="flex h-9 w-9 items-center justify-center rounded-control border bg-primary/10 font-display text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
@@ -104,12 +112,16 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
             </button>
 
             {menuOpen && (
-              <div className="absolute right-0 mt-2 w-56 rounded-card border bg-card p-1.5 shadow-orbit-md">
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-56 rounded-card border bg-card p-1.5 shadow-orbit-md"
+              >
                 <div className="border-b px-3 py-2">
                   <p className="truncate text-sm font-semibold">{user?.name}</p>
                   <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
                 </div>
                 <Link
+                  role="menuitem"
                   to="/profile"
                   onClick={() => setMenuOpen(false)}
                   className="mt-1 flex items-center gap-2.5 rounded-control px-3 py-2 text-sm text-foreground hover:bg-muted"
@@ -118,12 +130,13 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
                   Profile &amp; Targets
                 </Link>
                 <button
+                  role="menuitem"
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
                     void logout();
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
+                  className="flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm text-red-700 hover:bg-destructive/10 dark:text-destructive"
                 >
                   <LogOut className="h-4 w-4" />
                   Sign out

@@ -1,49 +1,76 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Ban,
+  BookCheck,
   BookOpen,
+  CalendarDays,
   CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
+  GraduationCap,
   Pencil,
   Plus,
-  Slash,
   Trash2,
   X,
 } from 'lucide-react';
-import type { AttendanceStatus, SubjectDto } from '@shared/types/domain';
+import type {
+  AttendanceRecordDto,
+  AttendanceStatus,
+  SubjectDto,
+} from '@shared/types/domain';
 import {
   attendanceKeys,
   createAttendanceApi,
   deleteAttendanceApi,
   getAttendanceSummaryApi,
   listAttendanceApi,
+  type AttendanceSummaryData,
 } from '../api/attendance.api';
 import { ApiClientError } from '../api/client';
+import { dashboardKeys } from '../api/dashboard.api';
 import { deleteSubjectApi, listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { AttendanceCalendar } from '../components/attendance/AttendanceCalendar';
 import { MarkAttendanceDialog } from '../components/attendance/MarkAttendanceDialog';
 import { SubjectFormDialog } from '../components/attendance/SubjectFormDialog';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { EmptyState } from '../components/ui/empty-state';
+import { ErrorState } from '../components/ui/error-state';
 import { Select } from '../components/ui/input';
-import { CardSkeleton } from '../components/ui/skeleton';
+import { PageHeader } from '../components/ui/page-header';
+import { ProgressRing } from '../components/ui/progress-ring';
+import { SectionCard } from '../components/ui/section-card';
+import { SkeletonCard } from '../components/ui/skeleton-card';
+import { StatCard } from '../components/ui/stat-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
+import {
+  calculateAttendanceMetrics,
+  getAttendanceHumanSentence,
+  getAttendanceRingTone,
+} from '../lib/attendanceMath';
 import { cn } from '../lib/utils';
 
 export function AttendancePage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const calendarRef = useRef<HTMLDivElement | null>(null);
 
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState<SubjectDto | null>(null);
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [logSubjectId, setLogSubjectId] = useState<string | undefined>(undefined);
+  const [logDateKey, setLogDateKey] = useState<string | undefined>(undefined);
+
+  const [calendarSubjectId, setCalendarSubjectId] = useState<string>('');
+  const [subjectToDelete, setSubjectToDelete] = useState<SubjectDto | null>(null);
+  const [recordToDelete, setRecordToDelete] = useState<AttendanceRecordDto | null>(null);
 
   const [filterSubjectId, setFilterSubjectId] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<AttendanceStatus | ''>('');
@@ -81,14 +108,22 @@ export function AttendancePage() {
       }),
   });
 
+  const subjects = subjectsQuery.data ?? [];
+
   const subjectMap = useMemo(() => {
     const map = new Map<string, SubjectDto>();
-    for (const subject of subjectsQuery.data ?? []) {
+    for (const subject of subjects) {
       map.set(subject.id, subject);
     }
     return map;
-  }, [subjectsQuery.data]);
+  }, [subjects]);
 
+  const activeCalendarSubjectId =
+    calendarSubjectId && subjectMap.has(calendarSubjectId)
+      ? calendarSubjectId
+      : subjects[0]?.id ?? '';
+
+  // Optimistic update for quick marking Present / Absent / Cancelled for today
   const quickMarkMutation = useMutation({
     mutationFn: ({
       subjectId,
@@ -103,30 +138,100 @@ export function AttendancePage() {
         slot: 'auto',
         status,
       }),
-    onSuccess: (_record, vars) => {
-      void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
-      toast({
-        variant: 'success',
-        title: `Marked ${vars.status} for today`,
-      });
+    onMutate: async ({ subjectId, status }) => {
+      await queryClient.cancelQueries({ queryKey: attendanceKeys.summary });
+      const previousSummary = queryClient.getQueryData<AttendanceSummaryData>(
+        attendanceKeys.summary,
+      );
+
+      if (previousSummary && status !== 'cancelled') {
+        let overallAttended = 0;
+        let overallTotalHeld = 0;
+        let subjectsBelowTarget = 0;
+
+        const nextSubjects = previousSummary.subjects.map((item) => {
+          if (item.subjectId !== subjectId) {
+            overallAttended += item.attended;
+            overallTotalHeld += item.totalHeld;
+            if (item.isBelowTarget) subjectsBelowTarget += 1;
+            return item;
+          }
+
+          const nextAttended = item.attended + (status === 'present' ? 1 : 0);
+          const nextTotalHeld = item.totalHeld + 1;
+          const metrics = calculateAttendanceMetrics(
+            nextAttended,
+            nextTotalHeld,
+            item.targetPercentage,
+          );
+
+          overallAttended += metrics.attended;
+          overallTotalHeld += metrics.totalHeld;
+          if (metrics.isBelowTarget) subjectsBelowTarget += 1;
+
+          return {
+            ...item,
+            attended: metrics.attended,
+            totalHeld: metrics.totalHeld,
+            percentage: metrics.percentage,
+            classesCanMiss: metrics.classesCanMiss,
+            classesMustAttend: metrics.classesMustAttend,
+            isBelowTarget: metrics.isBelowTarget,
+          };
+        });
+
+        const overallPercentage =
+          overallTotalHeld === 0
+            ? 0
+            : Math.round((overallAttended / overallTotalHeld) * 100 * 100) / 100;
+
+        queryClient.setQueryData<AttendanceSummaryData>(attendanceKeys.summary, {
+          overall: {
+            attended: overallAttended,
+            totalHeld: overallTotalHeld,
+            percentage: overallPercentage,
+            subjectsBelowTarget,
+          },
+          subjects: nextSubjects,
+        });
+      }
+
+      return { previousSummary };
     },
-    onError: (error) => {
+    onError: (error, _vars, context) => {
+      if (context?.previousSummary) {
+        queryClient.setQueryData(attendanceKeys.summary, context.previousSummary);
+      }
       toast({
         variant: 'error',
         title: 'Could not mark attendance',
         description:
           error instanceof ApiClientError
             ? error.message
-            : 'Try logging via the Custom Date dialog.',
+            : 'Try logging via the Log Custom Class dialog.',
       });
+    },
+    onSuccess: (_record, vars) => {
+      const subj = subjectMap.get(vars.subjectId);
+      toast({
+        variant: 'success',
+        title: `Marked ${vars.status} for today`,
+        description: subj ? `${subj.code} · ${subj.name}` : undefined,
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     },
   });
 
   const deleteSubjectMutation = useMutation({
     mutationFn: deleteSubjectApi,
     onSuccess: () => {
+      setSubjectToDelete(null);
       void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
       void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Subject deleted' });
     },
     onError: (error) => {
@@ -141,7 +246,9 @@ export function AttendancePage() {
   const deleteRecordMutation = useMutation({
     mutationFn: deleteAttendanceApi,
     onSuccess: () => {
+      setRecordToDelete(null);
       void queryClient.invalidateQueries({ queryKey: attendanceKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Attendance record removed' });
     },
     onError: (error) => {
@@ -153,114 +260,106 @@ export function AttendancePage() {
     },
   });
 
-  const subjects = subjectsQuery.data ?? [];
   const summary = summaryQuery.data;
   const records = logsQuery.data?.data ?? [];
   const meta = logsQuery.data?.meta;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Subjects & Attendance</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Track class percentages, safe bunks, and recovery targets per subject.
-          </p>
-        </div>
+  const openCustomLog = (subjectId?: string, dateKey?: string) => {
+    setLogSubjectId(subjectId ?? subjects[0]?.id);
+    setLogDateKey(dateKey ?? todayKey);
+    setLogModalOpen(true);
+  };
 
-        <div className="flex flex-wrap items-center gap-2">
-          {subjects.length > 0 && (
+  const focusSubjectCalendar = (subjectId: string) => {
+    setCalendarSubjectId(subjectId);
+    calendarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Attendance Guardrails"
+        title="Attendance & Subjects"
+        description="Track safe-bunk margins, recovery counts, and daily class history per subject."
+        actions={
+          <>
+            {subjects.length > 0 && (
+              <Button variant="outline" onClick={() => openCustomLog()}>
+                <CalendarPlus className="h-4 w-4" />
+                Log Custom Class
+              </Button>
+            )}
             <Button
-              variant="outline"
+              variant="gradient"
               onClick={() => {
-                setLogSubjectId(subjects[0]?.id);
-                setLogModalOpen(true);
+                setEditingSubject(null);
+                setSubjectModalOpen(true);
               }}
             >
-              <CalendarPlus className="h-4 w-4" />
-              Log Custom Class
+              <Plus className="h-4 w-4" />
+              Add Subject
             </Button>
-          )}
-          <Button
-            onClick={() => {
-              setEditingSubject(null);
-              setSubjectModalOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Subject
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Overall KPI Cards */}
       {summary && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Card>
-            <CardContent className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Overall Attendance
-              </p>
-              <p className="mt-2 text-3xl font-bold tabular-nums">
-                {summary.overall.totalHeld > 0 ? `${summary.overall.percentage}%` : '—'}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {summary.overall.attended} attended of {summary.overall.totalHeld} held classes
-              </p>
-            </CardContent>
-          </Card>
+          <StatCard
+            label="Overall Attendance"
+            value={summary.overall.totalHeld > 0 ? `${summary.overall.percentage}%` : '—'}
+            helper={`${summary.overall.attended} attended of ${summary.overall.totalHeld} held classes`}
+            icon={BookCheck}
+            tone={summary.overall.subjectsBelowTarget > 0 ? 'warning' : 'success'}
+          />
 
-          <Card>
-            <CardContent className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Active Subjects
-              </p>
-              <p className="mt-2 text-3xl font-bold tabular-nums">{subjects.length}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Target configurable per subject
-              </p>
-            </CardContent>
-          </Card>
+          <StatCard
+            label="Active Subjects"
+            value={subjects.length}
+            helper="Individual target configurable per subject"
+            icon={GraduationCap}
+            tone="info"
+          />
 
-          <Card>
-            <CardContent className="p-5">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Subjects Below Target
-              </p>
-              <p
-                className={cn(
-                  'mt-2 text-3xl font-bold tabular-nums',
-                  summary.overall.subjectsBelowTarget > 0
-                    ? 'text-destructive'
-                    : 'text-emerald-600 dark:text-emerald-400',
-                )}
-              >
-                {summary.overall.subjectsBelowTarget}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {summary.overall.subjectsBelowTarget > 0
-                  ? 'Prioritized automatically in Plan My Day'
-                  : 'All subjects on track'}
-              </p>
-            </CardContent>
-          </Card>
+          <StatCard
+            label="Subjects Below Target"
+            value={summary.overall.subjectsBelowTarget}
+            helper={
+              summary.overall.subjectsBelowTarget > 0
+                ? 'Prioritized automatically in Plan My Day'
+                : 'All tracked subjects are on track'
+            }
+            icon={AlertTriangle}
+            tone={summary.overall.subjectsBelowTarget > 0 ? 'danger' : 'success'}
+          />
         </div>
       )}
 
       {/* Subject Cards Grid */}
       {subjectsQuery.isLoading || summaryQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <CardSkeleton />
-          <CardSkeleton />
-          <CardSkeleton />
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
         </div>
+      ) : subjectsQuery.isError || summaryQuery.isError ? (
+        <ErrorState
+          title="Could not load attendance"
+          description="Unable to reach the attendance summary endpoint right now."
+          onRetry={() => {
+            void subjectsQuery.refetch();
+            void summaryQuery.refetch();
+          }}
+        />
       ) : subjects.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title="No subjects added yet"
-          description="Add your semester subjects to track attendance percentages, assignment deadlines, and AI study plans."
+          description="Add your semester subjects to see attendance rings, safe-bunk limits, and calendar history."
           action={
             <Button
+              variant="gradient"
               onClick={() => {
                 setEditingSubject(null);
                 setSubjectModalOpen(true);
@@ -272,21 +371,25 @@ export function AttendancePage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {(summary?.subjects ?? []).map((item) => {
             const subject = subjectMap.get(item.subjectId);
-            const barWidth = Math.min(100, Math.max(0, item.percentage));
+            const ringTone = getAttendanceRingTone(item);
+            const humanSentence = getAttendanceHumanSentence(item);
 
             return (
-              <Card key={item.subjectId} className="overflow-hidden">
+              <Card
+                key={item.subjectId}
+                className="flex flex-col overflow-hidden hover:shadow-orbit-md"
+              >
                 <div className="h-1.5 w-full" style={{ backgroundColor: item.color }} />
-                <CardHeader className="pb-3">
+                <CardHeader className="pb-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="secondary">{item.subjectCode}</Badge>
                         {subject && (
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-xs text-muted-foreground tabular-nums">
                             Diff {subject.difficulty}/5
                           </span>
                         )}
@@ -296,6 +399,15 @@ export function AttendancePage() {
 
                     {subject && (
                       <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`View calendar for ${item.subjectName}`}
+                          title="View subject calendar"
+                          onClick={() => focusSubjectCalendar(item.subjectId)}
+                        >
+                          <CalendarDays className="h-3.5 w-3.5" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -311,112 +423,119 @@ export function AttendancePage() {
                           variant="ghost"
                           size="icon"
                           aria-label={`Delete ${item.subjectName}`}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Delete ${item.subjectName} and all its attendance records?`,
-                              )
-                            ) {
-                              deleteSubjectMutation.mutate(item.subjectId);
-                            }
-                          }}
+                          onClick={() => setSubjectToDelete(subject)}
                         >
-                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                          <Trash2 className="h-3.5 w-3.5 text-red-700 dark:text-destructive" />
                         </Button>
                       </div>
                     )}
                   </div>
                 </CardHeader>
 
-                <CardContent className="space-y-4">
-                  <div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-2xl font-bold tabular-nums">
-                        {item.totalHeld > 0 ? `${item.percentage}%` : '—'}
-                      </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {item.attended}/{item.totalHeld} · Target {item.targetPercentage}%
-                      </span>
-                    </div>
+                <CardContent className="flex flex-1 flex-col justify-between gap-4">
+                  {/* Ring + Percentage + Human Sentence */}
+                  <div className="flex items-center gap-4">
+                    <ProgressRing
+                      value={item.totalHeld === 0 ? 0 : item.percentage}
+                      size={88}
+                      strokeWidth={7}
+                      tone={ringTone}
+                      label={item.totalHeld > 0 ? `${Math.round(item.percentage)}%` : '—'}
+                      sublabel={`${item.attended}/${item.totalHeld}`}
+                    />
 
-                    <div className="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-display text-xl font-bold tabular-nums">
+                          {item.totalHeld > 0 ? `${item.percentage}%` : '—'}
+                        </span>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          Target {item.targetPercentage}%
+                        </span>
+                      </div>
+
+                      <p
                         className={cn(
-                          'h-full rounded-full transition-all',
+                          'text-xs font-medium leading-relaxed tabular-nums',
                           item.totalHeld === 0
-                            ? 'bg-muted-foreground/30'
-                            : item.isBelowTarget
-                              ? 'bg-destructive'
-                              : 'bg-emerald-500',
+                            ? 'text-muted-foreground'
+                            : ringTone === 'danger'
+                              ? 'text-red-700 dark:text-destructive'
+                              : ringTone === 'warning'
+                                ? 'text-amber-800 dark:text-warning'
+                                : 'text-emerald-700 dark:text-success',
                         )}
-                        style={{ width: `${barWidth}%` }}
-                      />
+                      >
+                        {humanSentence}
+                      </p>
                     </div>
                   </div>
 
-                  <div>
-                    {item.totalHeld === 0 ? (
-                      <Badge variant="secondary">No classes logged yet</Badge>
-                    ) : item.isBelowTarget ? (
-                      <Badge variant="destructive" className="gap-1.5">
-                        <AlertTriangle className="h-3 w-3" />
-                        {item.classesMustAttend === -1
-                          ? '100% target unreachable after absence'
-                          : `Must attend next ${item.classesMustAttend} class${
-                              item.classesMustAttend === 1 ? '' : 'es'
-                            }`}
-                      </Badge>
-                    ) : (
-                      <Badge variant="success">
-                        Can still miss {item.classesCanMiss} class
-                        {item.classesCanMiss === 1 ? '' : 'es'}
-                      </Badge>
-                    )}
-                  </div>
+                  {/* Quick Today Actions */}
+                  <div className="space-y-2 border-t pt-3.5">
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span className="font-semibold uppercase tracking-wider">
+                        Quick Mark Today
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openCustomLog(item.subjectId, todayKey)}
+                        className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      >
+                        Custom slot →
+                      </button>
+                    </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={quickMarkMutation.isPending}
-                      onClick={() =>
-                        quickMarkMutation.mutate({
-                          subjectId: item.subjectId,
-                          status: 'present',
-                        })
-                      }
-                      className="border-emerald-500/30 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Present
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={quickMarkMutation.isPending}
-                      onClick={() =>
-                        quickMarkMutation.mutate({
-                          subjectId: item.subjectId,
-                          status: 'absent',
-                        })
-                      }
-                      className="border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Absent
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={quickMarkMutation.isPending}
-                      onClick={() => {
-                        setLogSubjectId(item.subjectId);
-                        setLogModalOpen(true);
-                      }}
-                    >
-                      <Slash className="h-3 w-3" />
-                      Slot
-                    </Button>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={quickMarkMutation.isPending}
+                        onClick={() =>
+                          quickMarkMutation.mutate({
+                            subjectId: item.subjectId,
+                            status: 'present',
+                          })
+                        }
+                        aria-label={`Mark ${item.subjectName} Present today`}
+                        className="border-success/30 px-2 text-emerald-700 hover:bg-success/10 dark:text-success"
+                      >
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                        <span>Present</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={quickMarkMutation.isPending}
+                        onClick={() =>
+                          quickMarkMutation.mutate({
+                            subjectId: item.subjectId,
+                            status: 'absent',
+                          })
+                        }
+                        aria-label={`Mark ${item.subjectName} Absent today`}
+                        className="border-destructive/30 px-2 text-red-700 hover:bg-destructive/10 dark:text-destructive"
+                      >
+                        <X className="h-3.5 w-3.5 shrink-0" />
+                        <span>Absent</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={quickMarkMutation.isPending}
+                        onClick={() =>
+                          quickMarkMutation.mutate({
+                            subjectId: item.subjectId,
+                            status: 'cancelled',
+                          })
+                        }
+                        aria-label={`Mark ${item.subjectName} Cancelled today`}
+                        className="px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <Ban className="h-3.5 w-3.5 shrink-0" />
+                        <span>Cancel</span>
+                      </Button>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -425,20 +544,30 @@ export function AttendancePage() {
         </div>
       )}
 
-      {/* Attendance History Table */}
+      {/* Calendar-style history per subject */}
       {subjects.length > 0 && (
-        <Card>
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Attendance Log</CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Showing recent entries ({todayKey} in {timeZone})
-              </p>
-            </div>
+        <div ref={calendarRef}>
+          <AttendanceCalendar
+            subjects={subjects}
+            selectedSubjectId={activeCalendarSubjectId}
+            onSelectSubject={setCalendarSubjectId}
+            todayKey={todayKey}
+            onRequestLogDate={(subjId, dateKey) => openCustomLog(subjId, dateKey)}
+            onRequestDeleteRecord={(rec) => setRecordToDelete(rec)}
+          />
+        </div>
+      )}
+
+      {/* Detailed Attendance Log */}
+      {subjects.length > 0 && (
+        <SectionCard
+          title="Attendance Log"
+          description={`Recent entries (${todayKey} in ${timeZone})`}
+          action={
             <div className="flex flex-wrap gap-2">
               <Select
                 aria-label="Filter by subject"
-                className="w-44"
+                className="w-40 sm:w-48"
                 value={filterSubjectId}
                 onChange={(e) => {
                   setFilterSubjectId(e.target.value);
@@ -454,7 +583,7 @@ export function AttendancePage() {
               </Select>
               <Select
                 aria-label="Filter by status"
-                className="w-36"
+                className="w-32 sm:w-36"
                 value={filterStatus}
                 onChange={(e) => {
                   setFilterStatus(e.target.value as AttendanceStatus | '');
@@ -467,105 +596,133 @@ export function AttendancePage() {
                 <option value="cancelled">Cancelled</option>
               </Select>
             </div>
-          </CardHeader>
+          }
+        >
+          {logsQuery.isLoading ? (
+            <SkeletonCard lines={4} />
+          ) : logsQuery.isError ? (
+            <ErrorState
+              title="Could not load attendance log"
+              description="Unable to fetch your attendance entries."
+              onRetry={() => void logsQuery.refetch()}
+            />
+          ) : records.length === 0 ? (
+            <EmptyState
+              icon={BookCheck}
+              title="No attendance records match"
+              description="Clear your filters or log a class to build your attendance history."
+              action={
+                filterSubjectId || filterStatus ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setFilterSubjectId('');
+                      setFilterStatus('');
+                      setPage(1);
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => openCustomLog()}>
+                    <CalendarPlus className="h-4 w-4" />
+                    Log First Class
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b text-xs uppercase text-muted-foreground">
+                      <th className="py-2.5 pr-4 font-medium">Date</th>
+                      <th className="py-2.5 pr-4 font-medium">Subject</th>
+                      <th className="py-2.5 pr-4 font-medium">Slot</th>
+                      <th className="py-2.5 pr-4 font-medium">Status</th>
+                      <th className="py-2.5 pr-4 font-medium">Note</th>
+                      <th className="py-2.5 text-right font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {records.map((rec) => {
+                      const subj = subjectMap.get(rec.subjectId);
+                      return (
+                        <tr key={rec.id} className="hover:bg-muted/40">
+                          <td className="whitespace-nowrap py-2.5 pr-4 font-mono text-xs tabular-nums">
+                            {rec.dateKey}
+                          </td>
+                          <td className="py-2.5 pr-4 font-medium">
+                            {subj ? `${subj.code} · ${subj.name}` : 'Subject'}
+                          </td>
+                          <td className="py-2.5 pr-4 text-muted-foreground tabular-nums">
+                            {rec.slot}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            <Badge
+                              variant={
+                                rec.status === 'present'
+                                  ? 'success'
+                                  : rec.status === 'absent'
+                                    ? 'destructive'
+                                    : 'secondary'
+                              }
+                            >
+                              {rec.status}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 pr-4 text-xs text-muted-foreground">
+                            {rec.note || '—'}
+                          </td>
+                          <td className="py-2.5 text-right">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Delete attendance record on ${rec.dateKey}`}
+                              onClick={() => setRecordToDelete(rec)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-          <CardContent>
-            {logsQuery.isLoading ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                Loading attendance records...
-              </p>
-            ) : records.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                No attendance records match your filters.
-              </p>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b text-xs uppercase text-muted-foreground">
-                        <th className="py-2.5 pr-4 font-medium">Date</th>
-                        <th className="py-2.5 pr-4 font-medium">Subject</th>
-                        <th className="py-2.5 pr-4 font-medium">Slot</th>
-                        <th className="py-2.5 pr-4 font-medium">Status</th>
-                        <th className="py-2.5 pr-4 font-medium">Note</th>
-                        <th className="py-2.5 text-right font-medium">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {records.map((rec) => {
-                        const subj = subjectMap.get(rec.subjectId);
-                        return (
-                          <tr key={rec.id} className="hover:bg-muted/40">
-                            <td className="py-2.5 pr-4 font-mono text-xs">{rec.dateKey}</td>
-                            <td className="py-2.5 pr-4 font-medium">
-                              {subj ? `${subj.code} · ${subj.name}` : 'Subject'}
-                            </td>
-                            <td className="py-2.5 pr-4 text-muted-foreground">{rec.slot}</td>
-                            <td className="py-2.5 pr-4">
-                              <Badge
-                                variant={
-                                  rec.status === 'present'
-                                    ? 'success'
-                                    : rec.status === 'absent'
-                                      ? 'destructive'
-                                      : 'secondary'
-                                }
-                              >
-                                {rec.status}
-                              </Badge>
-                            </td>
-                            <td className="py-2.5 pr-4 text-xs text-muted-foreground">
-                              {rec.note || '—'}
-                            </td>
-                            <td className="py-2.5 text-right">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Delete attendance record"
-                                onClick={() => deleteRecordMutation.mutate(rec.id)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {meta && meta.totalPages > 1 && (
-                  <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
-                    <span>
-                      Page {meta.page} of {meta.totalPages} ({meta.total} records)
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={meta.page <= 1}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                        Prev
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={meta.page >= meta.totalPages}
-                        onClick={() => setPage((p) => p + 1)}
-                      >
-                        Next
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
+              {meta && meta.totalPages > 1 && (
+                <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                  <span className="tabular-nums">
+                    Page {meta.page} of {meta.totalPages} ({meta.total} records)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={meta.page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      Prev
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={meta.page >= meta.totalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      Next
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
+                </div>
+              )}
+            </>
+          )}
+        </SectionCard>
       )}
 
       <SubjectFormDialog
@@ -579,6 +736,39 @@ export function AttendancePage() {
         onClose={() => setLogModalOpen(false)}
         subjects={subjects}
         defaultSubjectId={logSubjectId}
+        defaultDateKey={logDateKey}
+      />
+
+      <ConfirmDialog
+        open={Boolean(subjectToDelete)}
+        onClose={() => setSubjectToDelete(null)}
+        onConfirm={() => {
+          if (subjectToDelete) deleteSubjectMutation.mutate(subjectToDelete.id);
+        }}
+        title={
+          subjectToDelete
+            ? `Delete ${subjectToDelete.name}?`
+            : 'Delete subject?'
+        }
+        description="This removes the subject along with its attendance logs, assignments, and scheduled exams."
+        confirmLabel="Delete Subject"
+        isPending={deleteSubjectMutation.isPending}
+      />
+
+      <ConfirmDialog
+        open={Boolean(recordToDelete)}
+        onClose={() => setRecordToDelete(null)}
+        onConfirm={() => {
+          if (recordToDelete) deleteRecordMutation.mutate(recordToDelete.id);
+        }}
+        title="Remove attendance entry?"
+        description={
+          recordToDelete
+            ? `Remove the ${recordToDelete.status} entry on ${recordToDelete.dateKey} (slot ${recordToDelete.slot})?`
+            : 'Remove this attendance entry?'
+        }
+        confirmLabel="Remove Entry"
+        isPending={deleteRecordMutation.isPending}
       />
     </div>
   );

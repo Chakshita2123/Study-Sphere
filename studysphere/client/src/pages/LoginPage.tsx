@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button';
 import { Input, Label } from '../components/ui/input';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
+import { cn } from '../lib/utils';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),
@@ -58,6 +59,7 @@ export function LoginPage() {
   };
 
   const fillDemoCredentials = () => {
+    setServerError(null);
     setValue('email', 'demo@studysphere.app', { shouldValidate: true });
     setValue('password', 'Demo@1234', { shouldValidate: true });
   };
@@ -70,7 +72,7 @@ export function LoginPage() {
       {serverError && (
         <div
           role="alert"
-          className="mb-5 rounded-control border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          className="mb-5 rounded-control border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-red-700 dark:text-destructive"
         >
           {serverError}
         </div>
@@ -86,14 +88,18 @@ export function LoginPage() {
               type="email"
               autoComplete="email"
               placeholder="aarav@campus.edu"
-              className="pl-10"
+              className={cn(
+                'pl-10',
+                errors.email &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
               aria-invalid={Boolean(errors.email)}
               aria-describedby={errors.email ? 'login-email-err' : undefined}
               {...register('email')}
             />
           </div>
           {errors.email && (
-            <p id="login-email-err" className="mt-1.5 text-xs text-destructive">
+            <p id="login-email-err" className="mt-1.5 text-xs text-red-700 dark:text-destructive">
               {errors.email.message}
             </p>
           )}
@@ -108,7 +114,11 @@ export function LoginPage() {
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               placeholder="Enter your password"
-              className="pl-10 pr-10"
+              className={cn(
+                'pl-10 pr-10',
+                errors.password &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? 'login-pass-err' : undefined}
               {...register('password')}
@@ -117,13 +127,14 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
               className="absolute right-2.5 top-2 rounded-sm p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
           {errors.password && (
-            <p id="login-pass-err" className="mt-1.5 text-xs text-destructive">
+            <p id="login-pass-err" className="mt-1.5 text-xs text-red-700 dark:text-destructive">
               {errors.password.message}
             </p>
           )}

@@ -7,7 +7,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-orbit-sm hover:opacity-92',
+        default: 'bg-primary text-primary-foreground shadow-orbit-sm hover:opacity-90',
         gradient:
           'bg-orbit-gradient text-white shadow-orbit-sm hover:opacity-95 hover:shadow-orbit-md',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
@@ -15,7 +15,7 @@ const buttonVariants = cva(
           'border border-border bg-card text-foreground shadow-orbit-sm hover:bg-muted',
         ghost: 'text-foreground hover:bg-muted',
         destructive:
-          'bg-destructive text-destructive-foreground shadow-orbit-sm hover:opacity-92',
+          'bg-destructive text-destructive-foreground shadow-orbit-sm hover:opacity-90',
       },
       size: {
         default: 'h-10 px-4 py-2',

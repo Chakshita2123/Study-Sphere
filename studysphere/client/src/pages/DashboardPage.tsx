@@ -32,6 +32,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { EmptyState } from '../components/ui/empty-state';
+import { ErrorState } from '../components/ui/error-state';
 import { PriorityBadge } from '../components/ui/priority-badge';
 import { ProgressRing, type ProgressRingTone } from '../components/ui/progress-ring';
 import { SectionCard } from '../components/ui/section-card';
@@ -66,9 +67,17 @@ function getDeadlineUrgency(
   dueIso: string,
   isOverdue: boolean,
   timeZone: string,
-): { label: string; badgeVariant: 'destructive' | 'warning' | 'info' | 'secondary' } {
+): {
+  label: string;
+  badgeVariant: 'destructive' | 'warning' | 'info' | 'secondary';
+  rowTone: string;
+} {
   if (isOverdue) {
-    return { label: 'Overdue', badgeVariant: 'destructive' };
+    return {
+      label: 'Overdue',
+      badgeVariant: 'destructive',
+      rowTone: 'border-destructive/35 bg-destructive/5',
+    };
   }
   const nowKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
   const dueKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(dueIso));
@@ -78,10 +87,28 @@ function getDeadlineUrgency(
     (Date.UTC(dy, dm - 1, dd) - Date.UTC(ny, nm - 1, nd)) / 86_400_000,
   );
 
-  if (diffDays <= 0) return { label: 'Due today', badgeVariant: 'warning' };
-  if (diffDays === 1) return { label: 'Tomorrow', badgeVariant: 'warning' };
-  if (diffDays <= 7) return { label: `In ${diffDays}d`, badgeVariant: 'info' };
-  return { label: `In ${diffDays}d`, badgeVariant: 'secondary' };
+  if (diffDays <= 0) {
+    return {
+      label: 'Due today',
+      badgeVariant: 'warning',
+      rowTone: 'border-warning/40 bg-warning/5',
+    };
+  }
+  if (diffDays === 1) {
+    return {
+      label: 'Tomorrow',
+      badgeVariant: 'warning',
+      rowTone: 'border-warning/30 bg-warning/5',
+    };
+  }
+  if (diffDays <= 7) {
+    return {
+      label: `In ${diffDays}d`,
+      badgeVariant: 'info',
+      rowTone: 'border-info/25 bg-info/5',
+    };
+  }
+  return { label: `In ${diffDays}d`, badgeVariant: 'secondary', rowTone: '' };
 }
 
 export function DashboardPage() {
@@ -154,15 +181,11 @@ export function DashboardPage() {
 
   if (dashboardQuery.isError || !data) {
     return (
-      <EmptyState
-        icon={AlertCircle}
+      <ErrorState
         title="Could not load your dashboard"
         description="Make sure the backend server is running and try again."
-        action={
-          <Button onClick={() => void dashboardQuery.refetch()}>
-            Retry loading
-          </Button>
-        }
+        onRetry={() => void dashboardQuery.refetch()}
+        retryLabel="Retry loading"
       />
     );
   }
@@ -285,7 +308,7 @@ export function DashboardPage() {
                         {item.label}
                       </span>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
                       {item.meta}
                     </span>
                   </li>
@@ -393,12 +416,14 @@ export function DashboardPage() {
                   </p>
                   <p
                     className={cn(
-                      'mt-1 text-xs font-medium',
+                      'mt-1 text-xs font-medium tabular-nums',
                       item.totalHeld === 0
                         ? 'text-muted-foreground'
-                        : item.isBelowTarget
-                          ? 'text-destructive'
-                          : 'text-success',
+                        : tone === 'danger'
+                          ? 'text-red-700 dark:text-destructive'
+                          : tone === 'warning'
+                            ? 'text-amber-800 dark:text-warning'
+                            : 'text-emerald-700 dark:text-success',
                     )}
                   >
                     {item.totalHeld === 0
@@ -462,6 +487,7 @@ export function DashboardPage() {
                   tickLine={false}
                   axisLine={false}
                   tick={{ fontSize: 12, fill: 'rgb(var(--orbit-muted))' }}
+                  domain={[0, (dataMax: number) => Math.max(2, Math.ceil(dataMax))]}
                   unit="h"
                 />
                 <Tooltip
@@ -539,7 +565,7 @@ export function DashboardPage() {
                             style={{ backgroundColor: subj.color }}
                           />
                         )}
-                        <span className="font-mono text-[11px] text-muted-foreground">
+                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                           {block.startTime}–{block.endTime} · {block.durationMinutes}m
                         </span>
                       </div>
@@ -623,7 +649,7 @@ export function DashboardPage() {
                     key={asg.id}
                     className={cn(
                       'flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5',
-                      asg.isOverdue && 'border-destructive/35 bg-destructive/5',
+                      urgency.rowTone,
                     )}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
@@ -703,7 +729,7 @@ export function DashboardPage() {
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right font-mono text-xs">
+                    <div className="shrink-0 text-right font-mono text-xs tabular-nums">
                       <p className="flex items-center gap-1 font-semibold text-foreground">
                         <Clock className="h-3 w-3 text-primary" />
                         {slot.startTime}

@@ -85,6 +85,20 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .orbit-strike {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-position: 0 54%;
+    background-repeat: no-repeat;
+    background-size: 0% 1.5px;
+    transition:
+      background-size 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 200ms ease-out;
+  }
+
+  .orbit-strike-done {
+    background-size: 100% 1.5px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

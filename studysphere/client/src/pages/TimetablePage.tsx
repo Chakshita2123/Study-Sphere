@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarClock,
+  Clock,
   GraduationCap,
   MapPin,
   Minus,
@@ -13,6 +14,7 @@ import {
 import { Link } from 'react-router-dom';
 import type { ExamDto, SubjectDto, TimetableSlotDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
+import { dashboardKeys } from '../api/dashboard.api';
 import { deleteExamApi, examKeys, listExamsApi } from '../api/exams.api';
 import { listSubjectsApi, subjectKeys, updateSubjectApi } from '../api/subjects.api';
 import { deleteTimetableSlotApi, listTimetableApi, timetableKeys } from '../api/timetable.api';
@@ -20,9 +22,12 @@ import { ExamFormDialog } from '../components/timetable/ExamFormDialog';
 import { DAYS_OF_WEEK, TimetableSlotDialog } from '../components/timetable/TimetableSlotDialog';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { EmptyState } from '../components/ui/empty-state';
-import { CardSkeleton } from '../components/ui/skeleton';
+import { ErrorState } from '../components/ui/error-state';
+import { PageHeader } from '../components/ui/page-header';
+import { SectionCard } from '../components/ui/section-card';
+import { SkeletonCard } from '../components/ui/skeleton-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
@@ -49,15 +54,19 @@ export function TimetablePage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const timeZone = user?.timezone || 'Asia/Kolkata';
+  const todayDow = getTodayDayOfWeek(timeZone);
+
+  const [selectedDay, setSelectedDay] = useState<0 | 1 | 2 | 3 | 4 | 5 | 6>(todayDow);
   const [slotModalOpen, setSlotModalOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<TimetableSlotDto | null>(null);
-  const [defaultDay, setDefaultDay] = useState<0 | 1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [defaultDay, setDefaultDay] = useState<0 | 1 | 2 | 3 | 4 | 5 | 6>(todayDow);
 
   const [examModalOpen, setExamModalOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<ExamDto | null>(null);
 
-  const timeZone = user?.timezone || 'Asia/Kolkata';
-  const todayDow = getTodayDayOfWeek(timeZone);
+  const [slotToDelete, setSlotToDelete] = useState<TimetableSlotDto | null>(null);
+  const [examToDelete, setExamToDelete] = useState<ExamDto | null>(null);
 
   const subjectsQuery = useQuery({ queryKey: subjectKeys.all, queryFn: listSubjectsApi });
   const timetableQuery = useQuery({ queryKey: timetableKeys.all, queryFn: listTimetableApi });
@@ -77,13 +86,25 @@ export function TimetablePage() {
       list.push(slot);
       map.set(slot.dayOfWeek, list);
     }
+    for (const [day, list] of map.entries()) {
+      list.sort((a, b) => a.startTime.localeCompare(b.startTime));
+      map.set(day, list);
+    }
     return map;
   }, [timetableQuery.data]);
+
+  const sortedExams = useMemo(() => {
+    return [...(examsQuery.data ?? [])].sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+    );
+  }, [examsQuery.data]);
 
   const deleteSlotMutation = useMutation({
     mutationFn: deleteTimetableSlotApi,
     onSuccess: () => {
+      setSlotToDelete(null);
       void queryClient.invalidateQueries({ queryKey: timetableKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Class slot deleted' });
     },
     onError: (err) =>
@@ -97,7 +118,9 @@ export function TimetablePage() {
   const deleteExamMutation = useMutation({
     mutationFn: deleteExamApi,
     onSuccess: () => {
+      setExamToDelete(null);
       void queryClient.invalidateQueries({ queryKey: examKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Exam deleted' });
     },
     onError: (err) =>
@@ -113,12 +136,18 @@ export function TimetablePage() {
       updateSubjectApi(id, { weeklyStudyTargetHours: hours }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: subjectKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Weekly study target updated' });
     },
+    onError: (err) =>
+      toast({
+        variant: 'error',
+        title: 'Could not update target',
+        description: err instanceof ApiClientError ? err.message : 'Try again.',
+      }),
   });
 
   const subjects = subjectsQuery.data ?? [];
-  const exams = examsQuery.data ?? [];
 
   const getExamCountdown = (isoDate: string) => {
     const nowKey = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
@@ -128,19 +157,41 @@ export function TimetablePage() {
     const diffDays = Math.round(
       (Date.UTC(ey, em - 1, ed) - Date.UTC(ny, nm - 1, nd)) / 86_400_000,
     );
-    if (diffDays < 0) return { label: 'Completed', variant: 'secondary' as const };
-    if (diffDays === 0) return { label: 'Today', variant: 'destructive' as const };
-    if (diffDays <= 3) return { label: `In ${diffDays}d`, variant: 'destructive' as const };
-    if (diffDays <= 10) return { label: `In ${diffDays}d`, variant: 'warning' as const };
-    return { label: `In ${diffDays}d`, variant: 'default' as const };
+    if (diffDays < 0) return { label: 'Completed', variant: 'secondary' as const, isPast: true };
+    if (diffDays === 0) return { label: 'Today', variant: 'destructive' as const, isPast: false };
+    if (diffDays === 1) return { label: '1 day left', variant: 'destructive' as const, isPast: false };
+    if (diffDays <= 3) {
+      return { label: `${diffDays} days left`, variant: 'destructive' as const, isPast: false };
+    }
+    if (diffDays <= 10) {
+      return { label: `${diffDays} days left`, variant: 'warning' as const, isPast: false };
+    }
+    return { label: `${diffDays} days left`, variant: 'info' as const, isPast: false };
   };
 
   if (subjectsQuery.isLoading || timetableQuery.isLoading || examsQuery.isLoading) {
     return (
-      <div className="space-y-4">
-        <CardSkeleton />
-        <CardSkeleton />
+      <div className="space-y-6">
+        <SkeletonCard lines={4} />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+        </div>
       </div>
+    );
+  }
+
+  if (subjectsQuery.isError || timetableQuery.isError || examsQuery.isError) {
+    return (
+      <ErrorState
+        title="Could not load timetable & exams"
+        description="Unable to fetch your weekly schedule or exam dates."
+        onRetry={() => {
+          void subjectsQuery.refetch();
+          void timetableQuery.refetch();
+          void examsQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -149,72 +200,249 @@ export function TimetablePage() {
       <EmptyState
         icon={CalendarClock}
         title="Add your subjects first"
-        description="Your weekly timetable and exam calendar link directly to your subjects."
+        description="Your weekly timetable and exam countdowns link directly to your semester subjects."
         action={
           <Link to="/attendance">
-            <Button>Go to Subjects & Attendance</Button>
+            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
           </Link>
         }
       />
     );
   }
 
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Timetable, Exams & Targets</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage your weekly class schedule, upcoming exams, and weekly study-hour goals.
-          </p>
-        </div>
+  const sundayHasSlots = (slotsByDay.get(0)?.length ?? 0) > 0;
+  const desktopDays = sundayHasSlots
+    ? DAYS_OF_WEEK
+    : DAYS_OF_WEEK.filter((d) => d.value !== 0);
+  const mobileSlots = slotsByDay.get(selectedDay) ?? [];
+  const activeMobileDay = DAYS_OF_WEEK.find((d) => d.value === selectedDay);
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setEditingExam(null);
-              setExamModalOpen(true);
-            }}
-          >
-            <GraduationCap className="h-4 w-4" />
-            Add Exam
-          </Button>
-          <Button
-            onClick={() => {
-              setEditingSlot(null);
-              setDefaultDay(todayDow);
-              setSlotModalOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add Class Slot
-          </Button>
+  const renderSlotCard = (slot: TimetableSlotDto, compact = false) => {
+    const subj = subjectMap.get(slot.subjectId);
+    return (
+      <div
+        key={slot.id}
+        className="group relative overflow-hidden rounded-control border bg-background/80 p-3 transition-all duration-150 hover:border-primary/40 hover:shadow-orbit-sm"
+      >
+        <div
+          className="absolute inset-y-0 left-0 w-1"
+          style={{ backgroundColor: subj?.color ?? '#4F46E5' }}
+        />
+        <div className="pl-2">
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                {subj?.code ?? 'Class'}
+              </p>
+              <p
+                className={cn(
+                  'font-semibold leading-snug',
+                  compact ? 'line-clamp-2 text-xs' : 'truncate text-sm',
+                )}
+              >
+                {subj?.name ?? 'Lecture'}
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                aria-label={`Edit ${subj?.code ?? 'class'} slot`}
+                onClick={() => {
+                  setEditingSlot(slot);
+                  setSlotModalOpen(true);
+                }}
+              >
+                <Pencil className="h-3 w-3" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                aria-label={`Delete ${subj?.code ?? 'class'} slot`}
+                onClick={() => setSlotToDelete(slot)}
+              >
+                <Trash2 className="h-3 w-3 text-red-700 dark:text-destructive" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 font-mono font-medium text-foreground tabular-nums">
+              <Clock className="h-3 w-3 text-primary" />
+              {slot.startTime}–{slot.endTime}
+            </span>
+            {slot.room && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3 w-3" />
+                {slot.room}
+              </span>
+            )}
+          </div>
         </div>
       </div>
+    );
+  };
 
-      {/* Weekly Timetable Grid */}
-      <section className="space-y-3">
-        <h3 className="text-base font-semibold">Weekly Timetable</h3>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {DAYS_OF_WEEK.map((day) => {
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Weekly Rhythm"
+        title="Timetable & Exams"
+        description="View your weekly lecture grid, exam countdowns, and subject study-hour targets."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditingExam(null);
+                setExamModalOpen(true);
+              }}
+            >
+              <GraduationCap className="h-4 w-4" />
+              Add Exam
+            </Button>
+            <Button
+              variant="gradient"
+              onClick={() => {
+                setEditingSlot(null);
+                setDefaultDay(todayDow);
+                setSlotModalOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add Class Slot
+            </Button>
+          </>
+        }
+      />
+
+      {/* Weekly Timetable Section */}
+      <SectionCard
+        title="Weekly Timetable"
+        description={`Organized by weekday (${timeZone}). Today is highlighted automatically.`}
+      >
+        {/* Mobile & Tablet (<1024px): Day Tabs */}
+        <div className="space-y-4 lg:hidden">
+          <div
+            role="tablist"
+            aria-label="Select weekday"
+            className="grid grid-cols-7 gap-1 rounded-control border bg-muted/50 p-1"
+          >
+            {DAYS_OF_WEEK.map((day) => {
+              const count = slotsByDay.get(day.value)?.length ?? 0;
+              const isSelected = selectedDay === day.value;
+              const isToday = day.value === todayDow;
+              return (
+                <button
+                  key={day.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setSelectedDay(day.value)}
+                  className={cn(
+                    'flex flex-col items-center justify-center gap-0.5 rounded-[9px] py-2 text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                    isSelected
+                      ? 'bg-card text-foreground shadow-orbit-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <span>{day.short}</span>
+                  <span
+                    className={cn(
+                      'h-1.5 w-1.5 rounded-full',
+                      isToday
+                        ? 'bg-primary'
+                        : count > 0
+                          ? 'bg-teal-brand/70'
+                          : 'bg-transparent',
+                    )}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <h3 className="font-display text-base font-semibold">{activeMobileDay?.label}</h3>
+              {selectedDay === todayDow && <Badge>Today</Badge>}
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setEditingSlot(null);
+                setDefaultDay(selectedDay);
+                setSlotModalOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add slot
+            </Button>
+          </div>
+
+          {mobileSlots.length === 0 ? (
+            <EmptyState
+              icon={CalendarClock}
+              title={`No classes on ${activeMobileDay?.label ?? 'this day'}`}
+              description="Add a lecture or lab slot for this day, or switch tabs to inspect the rest of your week."
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setEditingSlot(null);
+                    setDefaultDay(selectedDay);
+                    setSlotModalOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Class for {activeMobileDay?.short}
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {mobileSlots.map((slot) => renderSlotCard(slot, false))}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop (>=1024px): Weekly Day Columns */}
+        <div
+          className={cn(
+            'hidden gap-3 lg:grid',
+            sundayHasSlots ? 'lg:grid-cols-7' : 'lg:grid-cols-6',
+          )}
+        >
+          {desktopDays.map((day) => {
             const slots = slotsByDay.get(day.value) ?? [];
             const isToday = day.value === todayDow;
-            if (day.value === 0 && slots.length === 0) return null;
 
             return (
-              <Card
+              <div
                 key={day.value}
-                className={cn(isToday && 'border-primary/60 ring-1 ring-primary/20')}
+                className={cn(
+                  'flex min-h-[260px] flex-col rounded-card border bg-muted/35 p-3 transition-colors',
+                  isToday && 'border-primary/50 bg-primary/[0.04]',
+                )}
               >
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <div className="flex items-center gap-2">
-                    <CardTitle className="text-base">{day.label}</CardTitle>
-                    {isToday && <Badge>Today</Badge>}
+                <div className="mb-3 flex items-center justify-between gap-1 border-b pb-2.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <h3 className="truncate font-display text-sm font-semibold">
+                      {day.short}
+                    </h3>
+                    {isToday && <Badge className="px-2 py-0 text-[10px]">Today</Badge>}
                   </div>
                   <Button
+                    type="button"
                     variant="ghost"
-                    size="sm"
+                    size="icon"
+                    className="h-7 w-7 shrink-0"
+                    aria-label={`Add class on ${day.label}`}
                     onClick={() => {
                       setEditingSlot(null);
                       setDefaultDay(day.value);
@@ -223,85 +451,40 @@ export function TimetablePage() {
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </Button>
-                </CardHeader>
-                <CardContent className="space-y-2.5">
-                  {slots.length === 0 ? (
-                    <p className="py-4 text-center text-xs text-muted-foreground">
-                      No classes scheduled
-                    </p>
-                  ) : (
-                    slots.map((slot) => {
-                      const subj = subjectMap.get(slot.subjectId);
-                      return (
-                        <div
-                          key={slot.id}
-                          className="flex items-start justify-between gap-2 rounded-xl border bg-background p-3"
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: subj?.color ?? '#6366f1' }}
-                              />
-                              <p className="truncate text-sm font-semibold">
-                                {subj ? `${subj.code} · ${subj.name}` : 'Subject'}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                              <span className="font-mono">
-                                {slot.startTime}–{slot.endTime}
-                              </span>
-                              {slot.room && (
-                                <span className="inline-flex items-center gap-1">
-                                  <MapPin className="h-3 w-3" />
-                                  {slot.room}
-                                </span>
-                              )}
-                            </div>
-                          </div>
+                </div>
 
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Edit slot"
-                              onClick={() => {
-                                setEditingSlot(slot);
-                                setSlotModalOpen(true);
-                              }}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Delete slot"
-                              onClick={() => deleteSlotMutation.mutate(slot.id)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </CardContent>
-              </Card>
+                {slots.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-control border border-dashed bg-card/40 p-3 text-center">
+                    <p className="text-[11px] text-muted-foreground">No classes</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSlot(null);
+                        setDefaultDay(day.value);
+                        setSlotModalOpen(true);
+                      }}
+                      className="mt-1.5 text-[11px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {slots.map((slot) => renderSlotCard(slot, true))}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
-      </section>
+      </SectionCard>
 
       {/* Exams & Study Targets */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle>Exam Dates</CardTitle>
-              <CardDescription>
-                Quizzes, midsems, and endsems prioritized by Plan My Day.
-              </CardDescription>
-            </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <SectionCard
+          title="Exam Dates & Countdowns"
+          description="Quizzes, midsems, and endsems prioritized by Plan My Day."
+          action={
             <Button
               size="sm"
               variant="outline"
@@ -313,146 +496,163 @@ export function TimetablePage() {
               <Plus className="h-3.5 w-3.5" />
               Add Exam
             </Button>
-          </CardHeader>
-          <CardContent>
-            {exams.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                No exams scheduled yet. Add quizzes or midsems to boost planner accuracy.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {exams.map((exam) => {
-                  const subj = subjectMap.get(exam.subjectId);
-                  const countdown = getExamCountdown(exam.date);
-                  const formatted = new Intl.DateTimeFormat('en-IN', {
-                    timeZone,
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }).format(new Date(exam.date));
+          }
+          className="lg:col-span-7"
+        >
+          {sortedExams.length === 0 ? (
+            <EmptyState
+              icon={GraduationCap}
+              title="No exams scheduled yet"
+              description="Add upcoming quizzes, midsems, or endsems to see live countdown chips and boost planner accuracy."
+              action={
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditingExam(null);
+                    setExamModalOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Schedule Exam
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              {sortedExams.map((exam) => {
+                const subj = subjectMap.get(exam.subjectId);
+                const countdown = getExamCountdown(exam.date);
+                const formatted = new Intl.DateTimeFormat('en-IN', {
+                  timeZone,
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }).format(new Date(exam.date));
 
-                  return (
-                    <div
-                      key={exam.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border bg-background p-3.5"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {subj && (
-                            <Badge
-                              variant="outline"
-                              style={{ borderColor: subj.color, color: subj.color }}
-                            >
-                              {subj.code}
-                            </Badge>
-                          )}
-                          <Badge variant="secondary" className="uppercase">
-                            {exam.type}
-                          </Badge>
-                          <Badge variant={countdown.variant}>{countdown.label}</Badge>
-                        </div>
-                        <p className="truncate font-semibold">{exam.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatted} · Weightage {exam.weightage}%
-                        </p>
+                return (
+                  <div
+                    key={exam.id}
+                    className={cn(
+                      'flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/70 p-3.5 transition-colors',
+                      countdown.isPast && 'opacity-70',
+                    )}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {subj && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-0.5 text-xs font-semibold">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: subj.color }}
+                            />
+                            {subj.code}
+                          </span>
+                        )}
+                        <Badge variant="secondary" className="uppercase">
+                          {exam.type}
+                        </Badge>
+                        <Badge variant={countdown.variant} className="tabular-nums">
+                          {countdown.label}
+                        </Badge>
                       </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Edit exam"
-                          onClick={() => {
-                            setEditingExam(exam);
-                            setExamModalOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Delete exam"
-                          onClick={() => deleteExamMutation.mutate(exam.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                        </Button>
-                      </div>
+                      <p className="truncate font-semibold">{exam.title}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {formatted} · Weightage {exam.weightage}%
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Target className="h-4 w-4 text-primary" />
-              <CardTitle>Weekly Study Targets</CardTitle>
-            </div>
-            <CardDescription>
-              Adjust target hours per week for each subject.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {subjects.map((subj) => (
-              <div
-                key={subj.id}
-                className="flex items-center justify-between gap-3 rounded-xl border bg-background p-3"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    className="h-3 w-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: subj.color }}
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{subj.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {subj.code} · Difficulty {subj.difficulty}/5
-                    </p>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Edit ${exam.title}`}
+                        onClick={() => {
+                          setEditingExam(exam);
+                          setExamModalOpen(true);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${exam.title}`}
+                        onClick={() => setExamToDelete(exam)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-red-700 dark:text-destructive" />
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                );
+              })}
+            </div>
+          )}
+        </SectionCard>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Decrease target"
-                    disabled={subj.weeklyStudyTargetHours <= 0.5 || adjustTargetMutation.isPending}
-                    onClick={() =>
-                      adjustTargetMutation.mutate({
-                        id: subj.id,
-                        hours: Math.max(0.5, subj.weeklyStudyTargetHours - 0.5),
-                      })
-                    }
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </Button>
-                  <span className="w-14 text-center text-sm font-semibold tabular-nums">
-                    {subj.weeklyStudyTargetHours}h/wk
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label="Increase target"
-                    disabled={subj.weeklyStudyTargetHours >= 40 || adjustTargetMutation.isPending}
-                    onClick={() =>
-                      adjustTargetMutation.mutate({
-                        id: subj.id,
-                        hours: Math.min(40, subj.weeklyStudyTargetHours + 0.5),
-                      })
-                    }
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </Button>
+        <SectionCard
+          title="Weekly Study Targets"
+          description="Adjust target hours per week for each subject."
+          action={<Target className="h-4 w-4 text-primary" />}
+          className="lg:col-span-5"
+          contentClassName="space-y-3"
+        >
+          {subjects.map((subj) => (
+            <div
+              key={subj.id}
+              className="flex items-center justify-between gap-3 rounded-control border bg-background/70 p-3"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: subj.color }}
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{subj.name}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {subj.code} · Difficulty {subj.difficulty}/5
+                  </p>
                 </div>
               </div>
-            ))}
-          </CardContent>
-        </Card>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  aria-label={`Decrease weekly target for ${subj.name}`}
+                  disabled={subj.weeklyStudyTargetHours <= 0.5 || adjustTargetMutation.isPending}
+                  onClick={() =>
+                    adjustTargetMutation.mutate({
+                      id: subj.id,
+                      hours: Math.max(0.5, subj.weeklyStudyTargetHours - 0.5),
+                    })
+                  }
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </Button>
+                <span className="w-14 text-center text-sm font-semibold tabular-nums">
+                  {subj.weeklyStudyTargetHours}h/wk
+                </span>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  aria-label={`Increase weekly target for ${subj.name}`}
+                  disabled={subj.weeklyStudyTargetHours >= 40 || adjustTargetMutation.isPending}
+                  onClick={() =>
+                    adjustTargetMutation.mutate({
+                      id: subj.id,
+                      hours: Math.min(40, subj.weeklyStudyTargetHours + 0.5),
+                    })
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </SectionCard>
       </div>
 
       <TimetableSlotDialog
@@ -468,6 +668,34 @@ export function TimetablePage() {
         onClose={() => setExamModalOpen(false)}
         subjects={subjects}
         editingExam={editingExam}
+      />
+
+      <ConfirmDialog
+        open={Boolean(slotToDelete)}
+        onClose={() => setSlotToDelete(null)}
+        onConfirm={() => {
+          if (slotToDelete) deleteSlotMutation.mutate(slotToDelete.id);
+        }}
+        title="Remove class slot?"
+        description={
+          slotToDelete
+            ? `Remove the ${slotToDelete.startTime}–${slotToDelete.endTime} class slot from your weekly timetable?`
+            : 'Remove this class slot?'
+        }
+        confirmLabel="Remove Slot"
+        isPending={deleteSlotMutation.isPending}
+      />
+
+      <ConfirmDialog
+        open={Boolean(examToDelete)}
+        onClose={() => setExamToDelete(null)}
+        onConfirm={() => {
+          if (examToDelete) deleteExamMutation.mutate(examToDelete.id);
+        }}
+        title={examToDelete ? `Delete "${examToDelete.title}"?` : 'Delete exam?'}
+        description="This removes the exam date from your countdowns and Plan My Day urgency scoring."
+        confirmLabel="Delete Exam"
+        isPending={deleteExamMutation.isPending}
       />
     </div>
   );

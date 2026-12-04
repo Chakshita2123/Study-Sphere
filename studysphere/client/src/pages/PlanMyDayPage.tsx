@@ -1,23 +1,31 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertCircle,
+  AlertTriangle,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Coffee,
+  Flame,
+  Info,
   Loader2,
+  Moon,
   RefreshCw,
   RotateCcw,
   Sparkles,
+  Sun,
   Wand2,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
-import type { StudyBlockStatus, SubjectDto } from '@shared/types/domain';
+import type { StudyBlockStatus, StudyPlanDto, SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
+import { dashboardKeys } from '../api/dashboard.api';
 import {
   generatePlanApi,
   getTodayPlanApi,
@@ -25,36 +33,95 @@ import {
   replanDayApi,
   updatePlanBlockStatusApi,
 } from '../api/plans.api';
+import { sessionKeys } from '../api/sessions.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Card, CardContent } from '../components/ui/card';
 import { EmptyState } from '../components/ui/empty-state';
+import { ErrorState } from '../components/ui/error-state';
 import { Input, Label, Textarea } from '../components/ui/input';
-import { CardSkeleton } from '../components/ui/skeleton';
+import { PageHeader } from '../components/ui/page-header';
+import { SectionCard } from '../components/ui/section-card';
+import { SkeletonCard } from '../components/ui/skeleton-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
 
-const NOTE_PRESETS = [
-  "I'm tired today — keep lighter blocks first",
-  'Deep focus mode: tackle hardest deadlines first',
-  'Exam coming up — prioritize exam revision',
+type MoodOption = 'energetic' | 'normal' | 'tired';
+
+const MOOD_CHIPS: Array<{
+  id: MoodOption;
+  label: string;
+  hint: string;
+  promptNote: string;
+  icon: typeof Zap;
+}> = [
+  {
+    id: 'energetic',
+    label: 'Energetic',
+    hint: 'Tackle high-priority & hard topics first',
+    promptNote: 'Mood: Energetic — prioritize hardest deadlines and deep focus blocks first.',
+    icon: Zap,
+  },
+  {
+    id: 'normal',
+    label: 'Normal',
+    hint: 'Balanced study blocks & breaks',
+    promptNote: 'Mood: Normal — balanced mix of priority tasks and steady breaks.',
+    icon: Sun,
+  },
+  {
+    id: 'tired',
+    label: 'Tired',
+    hint: 'Lighter review first, shorter sprints',
+    promptNote: 'Mood: Tired — start with lighter review blocks and gentler pacing.',
+    icon: Moon,
+  },
+];
+
+const GENERATION_STEPS = [
+  'Scoring tasks...',
+  'Building schedule...',
+  'Asking AI for adjustments...',
 ];
 
 const planInputSchema = z.object({
   availableHours: z.number().min(0.5, 'At least 0.5 hours').max(16, 'Max 16 hours'),
-  userNote: z.string().trim().max(400),
+  userNote: z.string().trim().max(320),
   startTime: z.string(),
 });
 
 type PlanFormValues = z.infer<typeof planInputSchema>;
 
+function getScoreTone(score: number): { label: string; className: string } {
+  if (score >= 75) {
+    return {
+      label: `Priority ${score}`,
+      className: 'border-destructive/25 bg-destructive/10 text-red-700 dark:text-destructive',
+    };
+  }
+  if (score >= 45) {
+    return {
+      label: `Priority ${score}`,
+      className: 'border-warning/30 bg-warning/15 text-amber-800 dark:text-warning',
+    };
+  }
+  return {
+    label: `Priority ${score}`,
+    className: 'border-info/25 bg-info/10 text-sky-700 dark:text-info',
+  };
+}
+
 export function PlanMyDayPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  const [mood, setMood] = useState<MoodOption>('normal');
   const [replanNote, setReplanNote] = useState('');
+  const [expandedReasons, setExpandedReasons] = useState<Record<string, boolean>>({});
+  const [loadingStepIdx, setLoadingStepIdx] = useState(0);
 
   const subjectsQuery = useQuery({ queryKey: subjectKeys.all, queryFn: listSubjectsApi });
   const todayPlanQuery = useQuery({ queryKey: planKeys.today, queryFn: getTodayPlanApi });
@@ -81,22 +148,34 @@ export function PlanMyDayPage() {
   });
 
   const hoursWatch = watch('availableHours');
+  const clampedHours = Number.isFinite(hoursWatch)
+    ? Math.min(16, Math.max(0.5, hoursWatch))
+    : 4;
 
   const generateMutation = useMutation({
-    mutationFn: (values: PlanFormValues) =>
-      generatePlanApi({
+    mutationFn: (values: PlanFormValues) => {
+      const moodChip = MOOD_CHIPS.find((m) => m.id === mood);
+      const trimmedNote = values.userNote.trim();
+      const combinedNote = trimmedNote
+        ? `${moodChip?.promptNote ?? ''} Note: ${trimmedNote}`.trim()
+        : moodChip?.promptNote;
+
+      return generatePlanApi({
         availableHours: values.availableHours,
-        userNote: values.userNote || undefined,
+        userNote: combinedNote || undefined,
         startTime: values.startTime || undefined,
-      }),
+      });
+    },
     onSuccess: (plan) => {
       queryClient.setQueryData(planKeys.today, plan);
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      setExpandedReasons({});
       toast({
-        variant: 'success',
+        variant: plan.usedFallback ? 'info' : 'success',
         title: "Today's plan ready",
         description: plan.usedFallback
-          ? 'Built using the deterministic scoring engine.'
-          : 'Scored deterministically and refined with Gemini.',
+          ? 'Built locally with deterministic scoring (AI fallback active).'
+          : 'Tasks scored and adjusted with AI for your focus state.',
       });
     },
     onError: (err) => {
@@ -108,6 +187,22 @@ export function PlanMyDayPage() {
     },
   });
 
+  // Cycle loading steps while generating
+  useEffect(() => {
+    if (!generateMutation.isPending) {
+      setLoadingStepIdx(0);
+      return;
+    }
+    setLoadingStepIdx(0);
+    const t1 = window.setTimeout(() => setLoadingStepIdx(1), 850);
+    const t2 = window.setTimeout(() => setLoadingStepIdx(2), 1850);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [generateMutation.isPending]);
+
+  // Optimistic block status updates so day progress bar updates immediately
   const blockStatusMutation = useMutation({
     mutationFn: ({
       planId,
@@ -118,31 +213,55 @@ export function PlanMyDayPage() {
       blockId: string;
       status: StudyBlockStatus;
     }) => updatePlanBlockStatusApi(planId, blockId, status),
-    onSuccess: (plan, vars) => {
-      queryClient.setQueryData(planKeys.today, plan);
-      void queryClient.invalidateQueries({ queryKey: ['sessions'] });
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    onMutate: async ({ blockId, status }) => {
+      await queryClient.cancelQueries({ queryKey: planKeys.today });
+      const previousPlan = queryClient.getQueryData<StudyPlanDto | null>(planKeys.today);
 
-      if (vars.status === 'done') {
-        toast({
-          variant: 'success',
-          title: 'Block completed',
-          description: 'Study duration logged to your Productivity Tracker.',
-        });
-      } else if (vars.status === 'missed') {
-        toast({
-          variant: 'info',
-          title: 'Block marked missed',
-          description: 'You can click Re-plan Rest of Day to adjust your schedule.',
+      if (previousPlan) {
+        queryClient.setQueryData<StudyPlanDto>(planKeys.today, {
+          ...previousPlan,
+          blocks: previousPlan.blocks.map((b) =>
+            b.blockId === blockId ? { ...b, status } : b,
+          ),
         });
       }
+
+      return { previousPlan };
     },
-    onError: (err) => {
+    onError: (err, _vars, context) => {
+      if (context?.previousPlan !== undefined) {
+        queryClient.setQueryData(planKeys.today, context.previousPlan);
+      }
       toast({
         variant: 'error',
         title: 'Update failed',
         description: err instanceof ApiClientError ? err.message : 'Try again.',
       });
+    },
+    onSuccess: (plan, vars) => {
+      queryClient.setQueryData(planKeys.today, plan);
+      if (vars.status === 'done') {
+        toast({
+          variant: 'success',
+          title: 'Block completed',
+          description: 'Focus minutes logged to your Productivity tracker.',
+        });
+      } else if (vars.status === 'missed') {
+        toast({
+          variant: 'info',
+          title: 'Block marked missed',
+          description: 'Tap Re-plan Rest of Day to adjust your remaining schedule.',
+        });
+      } else {
+        toast({
+          variant: 'info',
+          title: 'Block reset to pending',
+        });
+      }
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: sessionKeys.all });
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     },
   });
 
@@ -153,9 +272,10 @@ export function PlanMyDayPage() {
       }),
     onSuccess: (plan) => {
       queryClient.setQueryData(planKeys.today, plan);
+      void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       setReplanNote('');
       toast({
-        variant: 'success',
+        variant: plan.usedFallback ? 'info' : 'success',
         title: 'Schedule re-planned',
         description: 'Remaining tasks have been packed from the current time.',
       });
@@ -173,23 +293,56 @@ export function PlanMyDayPage() {
   const plan = todayPlanQuery.data ?? null;
 
   const stats = useMemo(() => {
-    if (!plan) return { totalStudy: 0, doneStudy: 0, missedCount: 0, loggedMinutes: 0 };
+    if (!plan) {
+      return {
+        totalStudy: 0,
+        doneStudy: 0,
+        missedCount: 0,
+        plannedMinutes: 0,
+        loggedMinutes: 0,
+        progressPct: 0,
+      };
+    }
     const studyBlocks = plan.blocks.filter((b) => b.type === 'study');
     const doneBlocks = studyBlocks.filter((b) => b.status === 'done');
+    const plannedMinutes = studyBlocks.reduce((sum, b) => sum + b.durationMinutes, 0);
+    const loggedMinutes = doneBlocks.reduce((sum, b) => sum + b.durationMinutes, 0);
+    const progressPct =
+      studyBlocks.length === 0 ? 0 : Math.round((doneBlocks.length / studyBlocks.length) * 100);
+
     return {
       totalStudy: studyBlocks.length,
       doneStudy: doneBlocks.length,
-      missedCount: plan.blocks.filter((b) => b.status === 'missed').length,
-      loggedMinutes: doneBlocks.reduce((sum, b) => sum + b.durationMinutes, 0),
+      missedCount: studyBlocks.filter((b) => b.status === 'missed').length,
+      plannedMinutes,
+      loggedMinutes,
+      progressPct,
     };
   }, [plan]);
 
+  const toggleReason = (blockId: string) => {
+    setExpandedReasons((prev) => ({ ...prev, [blockId]: !prev[blockId] }));
+  };
+
   if (subjectsQuery.isLoading || todayPlanQuery.isLoading) {
     return (
-      <div className="space-y-4">
-        <CardSkeleton />
-        <CardSkeleton />
+      <div className="space-y-6">
+        <SkeletonCard lines={3} />
+        <SkeletonCard lines={4} />
       </div>
+    );
+  }
+
+  if (subjectsQuery.isError || todayPlanQuery.isError) {
+    return (
+      <ErrorState
+        title="Could not load Plan My Day"
+        description="Unable to reach your subjects or today's schedule."
+        onRetry={() => {
+          void subjectsQuery.refetch();
+          void todayPlanQuery.refetch();
+        }}
+      />
     );
   }
 
@@ -198,10 +351,10 @@ export function PlanMyDayPage() {
       <EmptyState
         icon={Wand2}
         title="Add your subjects first"
-        description="Plan My Day scores deadlines, exam proximity, subject difficulty, and attendance gaps across your subjects."
+        description="Plan My Day scores assignment deadlines, exam proximity, difficulty, and attendance gaps across your subjects."
         action={
           <Link to="/attendance">
-            <Button>Go to Subjects & Attendance</Button>
+            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
           </Link>
         }
       />
@@ -209,235 +362,492 @@ export function PlanMyDayPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Plan My Day</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Hybrid academic scheduler: deterministic priority ranking + time-block packing + Gemini
-          adaptation.
-        </p>
-      </div>
+    <div className="space-y-7">
+      <PageHeader
+        eyebrow="Signature Hybrid Scheduler"
+        title="Plan My Day"
+        description="Your day orbits around what matters most: deterministic urgency scoring paired with AI pacing."
+      />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Generator Form */}
-        <Card className="lg:col-span-4 lg:self-start">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Wand2 className="h-4 w-4 text-primary" />
-              Configure Today&apos;s Plan
-            </CardTitle>
-            <CardDescription>
-              Tell StudySphere how much time you have and how you&apos;re feeling.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleSubmit((v) => generateMutation.mutate(v))}
-              className="space-y-4"
-            >
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <Label htmlFor="plan-hours" className="mb-0">
-                    Available Study Hours
-                  </Label>
-                  <span className="text-sm font-bold text-primary tabular-nums">
-                    {Number.isFinite(hoursWatch) ? `${hoursWatch} hrs` : '—'}
-                  </span>
+      {/* Top Control Panel */}
+      <SectionCard
+        title="Configure Today's Orbit"
+        description="Pick your available hours, current energy level, and any constraints."
+        action={
+          <Badge variant="brand" className="gap-1">
+            <Sparkles className="h-3 w-3" />
+            Hybrid AI
+          </Badge>
+        }
+      >
+        <form
+          onSubmit={handleSubmit((v) => generateMutation.mutate(v))}
+          className="space-y-5"
+        >
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Available Hours Slider + Numeric Input */}
+            <div className="space-y-2.5 lg:col-span-5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="plan-hours-range" className="mb-0">
+                  Available Study Hours
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="plan-hours"
+                    type="number"
+                    step="0.5"
+                    min={0.5}
+                    max={16}
+                    aria-label="Available study hours numeric input"
+                    className="h-8 w-20 text-center font-display text-sm font-bold tabular-nums"
+                    {...register('availableHours', { valueAsNumber: true })}
+                  />
+                  <span className="text-xs font-medium text-muted-foreground">hrs</span>
                 </div>
-                <Input
-                  id="plan-hours"
-                  type="number"
-                  step="0.5"
-                  min={0.5}
-                  max={16}
-                  {...register('availableHours', { valueAsNumber: true })}
-                />
-                {errors.availableHours && (
-                  <p className="mt-1 text-xs text-destructive">{errors.availableHours.message}</p>
-                )}
               </div>
 
-              <div>
-                <Label htmlFor="plan-start">Start Time (optional)</Label>
-                <Input id="plan-start" type="time" {...register('startTime')} />
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Leave blank to start from the next 15-minute slot.
+              <input
+                id="plan-hours-range"
+                type="range"
+                min={0.5}
+                max={12}
+                step={0.5}
+                value={Math.min(12, clampedHours)}
+                onChange={(e) =>
+                  setValue('availableHours', Number(e.target.value), { shouldValidate: true })
+                }
+                aria-label="Available study hours slider"
+                className="w-full cursor-pointer accent-primary"
+              />
+
+              <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+                <span>0.5h</span>
+                <span>3h</span>
+                <span>6h</span>
+                <span>9h</span>
+                <span>12h+</span>
+              </div>
+
+              {errors.availableHours && (
+                <p className="text-xs text-red-700 dark:text-destructive">
+                  {errors.availableHours.message}
                 </p>
-              </div>
+              )}
+            </div>
 
-              <div>
-                <Label htmlFor="plan-note">Note for Gemini (optional)</Label>
-                <Textarea
-                  id="plan-note"
-                  placeholder="e.g., I'm tired today, or focus on Operating Systems"
-                  {...register('userNote')}
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {NOTE_PRESETS.map((preset) => (
+            {/* Mood Chips */}
+            <div className="space-y-2.5 lg:col-span-7">
+              <Label className="mb-0">How are you feeling right now?</Label>
+              <div
+                role="radiogroup"
+                aria-label="Current energy mood"
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+              >
+                {MOOD_CHIPS.map((chip) => {
+                  const Icon = chip.icon;
+                  const active = mood === chip.id;
+                  return (
                     <button
-                      key={preset}
+                      key={chip.id}
                       type="button"
-                      onClick={() => setValue('userNote', preset)}
-                      className="rounded-full border bg-muted/60 px-2.5 py-1 text-[11px] text-muted-foreground transition hover:border-primary hover:text-foreground"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setMood(chip.id)}
+                      className={cn(
+                        'flex items-start gap-2.5 rounded-card border p-3 text-left transition-all duration-150 ease-orbit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                        active
+                          ? 'border-primary bg-primary/10 shadow-orbit-sm'
+                          : 'bg-background/60 hover:bg-muted/70',
+                      )}
                     >
-                      {preset}
+                      <span
+                        className={cn(
+                          'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                          active
+                            ? 'bg-orbit-gradient text-white'
+                            : 'bg-muted text-muted-foreground',
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-foreground">
+                          {chip.label}
+                        </span>
+                        <span className="block text-[11px] leading-snug text-muted-foreground">
+                          {chip.hint}
+                        </span>
+                      </span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
+            </div>
+          </div>
 
+          {/* Free-text Note + Start Time + Generate CTA */}
+          <div className="grid grid-cols-1 gap-4 border-t pt-4 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-6">
+              <Label htmlFor="plan-note">
+                Free-text note <span className="text-muted-foreground">(optional)</span>
+              </Label>
+              <Textarea
+                id="plan-note"
+                placeholder="e.g., Focus on DBMS B+ Trees before my 4 PM lab, keep evening light..."
+                className="min-h-[56px]"
+                {...register('userNote')}
+              />
+              {errors.userNote && (
+                <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                  {errors.userNote.message}
+                </p>
+              )}
+            </div>
+
+            <div className="lg:col-span-3">
+              <Label htmlFor="plan-start">
+                Start time <span className="text-muted-foreground">(optional)</span>
+              </Label>
+              <Input id="plan-start" type="time" {...register('startTime')} />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Blank = next 15-min slot
+              </p>
+            </div>
+
+            <div className="lg:col-span-3">
               <Button
                 type="submit"
+                variant="gradient"
+                size="lg"
                 className="w-full"
                 disabled={generateMutation.isPending}
               >
                 {generateMutation.isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Building Your Schedule...
+                    {GENERATION_STEPS[loadingStepIdx]}
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" />
-                    {plan ? "Regenerate Today's Plan" : 'Generate My Day'}
+                    <Wand2 className="h-4 w-4" />
+                    {plan ? 'Regenerate Plan' : 'Generate Plan'}
                   </>
                 )}
               </Button>
-            </form>
-          </CardContent>
-        </Card>
+            </div>
+          </div>
+        </form>
 
-        {/* Right: Active Schedule */}
-        <div className="space-y-4 lg:col-span-8">
-          {!plan ? (
+        {/* Multi-step Generation Progress Indicator */}
+        {generateMutation.isPending && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-5 rounded-card border border-primary/25 bg-primary/[0.04] p-4"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {GENERATION_STEPS.map((step, idx) => {
+                const isDone = idx < loadingStepIdx;
+                const isCurrent = idx === loadingStepIdx;
+                return (
+                  <div
+                    key={step}
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-control border px-3 py-2 text-xs font-medium transition-all duration-200',
+                      isCurrent && 'border-primary/40 bg-card text-foreground shadow-orbit-sm',
+                      isDone && 'border-success/30 bg-success/10 text-emerald-700 dark:text-success',
+                      !isCurrent && !isDone && 'bg-background/50 text-muted-foreground opacity-70',
+                    )}
+                  >
+                    {isDone ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    ) : isCurrent ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                    ) : (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-muted-foreground/40" />
+                    )}
+                    <span>{step}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </SectionCard>
+
+      {/* Schedule Section */}
+      {!plan ? (
+        <EmptyState
+          icon={Sparkles}
+          title="No plan generated for today yet"
+          description="Set your available hours and mood above, then click Generate Plan to turn deadlines, exams, and attendance gaps into a realistic timeline."
+          action={
+            <Button
+              variant="gradient"
+              disabled={generateMutation.isPending}
+              onClick={() => handleSubmit((v) => generateMutation.mutate(v))()}
+            >
+              <Wand2 className="h-4 w-4" />
+              Generate {clampedHours}h Plan Now
+            </Button>
+          }
+        />
+      ) : (
+        <div className="space-y-5">
+          {/* Fallback Banner if AI failed */}
+          {plan.usedFallback && (
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-card border border-warning/40 bg-warning/10 p-4 text-sm"
+            >
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-warning" />
+              <div className="space-y-0.5">
+                <p className="font-display font-semibold text-amber-900 dark:text-warning">
+                  Deterministic Plan Shown (AI Adjustment Unavailable)
+                </p>
+                <p className="text-xs leading-relaxed text-amber-800/90 dark:text-muted-foreground">
+                  The AI refinement step timed out or couldn&apos;t be reached, so StudySphere built
+                  this schedule locally using your assignment urgency, exam proximity, and
+                  attendance gaps.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Day Progress Bar + Summary + Re-plan */}
+          <Card className="shadow-orbit-md">
+            <CardContent className="space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={plan.usedFallback ? 'warning' : 'brand'}>
+                    {plan.usedFallback ? 'Deterministic Engine' : 'AI Refined Plan'}
+                  </Badge>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {plan.dateKey}
+                  </span>
+                  {stats.missedCount > 0 && (
+                    <Badge variant="destructive" className="tabular-nums">
+                      {stats.missedCount} missed
+                    </Badge>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 text-xs font-semibold tabular-nums">
+                  <Flame className="h-4 w-4 text-primary" />
+                  <span>
+                    {stats.doneStudy}/{stats.totalStudy} blocks · {stats.loggedMinutes}/
+                    {stats.plannedMinutes} min ({stats.progressPct}%)
+                  </span>
+                </div>
+              </div>
+
+              {/* Day Progress Bar */}
+              <div
+                className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-valuenow={stats.progressPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Day progress: ${stats.progressPct}%`}
+              >
+                <div
+                  className="h-full rounded-full bg-orbit-gradient transition-all duration-300 ease-orbit"
+                  style={{ width: `${stats.progressPct}%` }}
+                />
+              </div>
+
+              <p className="text-sm leading-relaxed text-foreground">{plan.summary}</p>
+
+              {plan.userNote && (
+                <p className="rounded-control border bg-background/70 px-3.5 py-2 text-xs text-muted-foreground">
+                  <span className="font-semibold text-foreground">Your focus cue:</span>{' '}
+                  {plan.userNote}
+                </p>
+              )}
+
+              {/* Quick Re-plan Strip */}
+              <div className="flex flex-col gap-2 rounded-control border bg-muted/40 p-3 sm:flex-row sm:items-center">
+                <Input
+                  placeholder="Schedule shifted? Add an update (e.g., got delayed 1 hr, keep light)..."
+                  aria-label="Re-plan note"
+                  value={replanNote}
+                  onChange={(e) => setReplanNote(e.target.value)}
+                  className="h-9 bg-card text-xs"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={stats.missedCount > 0 ? 'gradient' : 'outline'}
+                  disabled={replanMutation.isPending}
+                  onClick={() => replanMutation.mutate(plan.id)}
+                  className="shrink-0"
+                >
+                  {replanMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Re-plan Rest of Day
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Vertical Timeline of Time Blocks */}
+          {plan.blocks.length === 0 ? (
             <EmptyState
-              icon={Sparkles}
-              title="No plan generated for today yet"
-              description="Enter your available hours on the left to rank assignments, exams, and low-attendance subjects into focused time blocks."
+              icon={Info}
+              title="No pending tasks to pack right now"
+              description="All assignments are complete or none fit right now. Add an assignment or exam and regenerate your schedule."
+              action={
+                <Link to="/assignments">
+                  <Button variant="outline">Review Assignments</Button>
+                </Link>
+              }
             />
           ) : (
-            <>
-              <Card>
-                <CardContent className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Badge variant={plan.usedFallback ? 'warning' : 'default'}>
-                        {plan.usedFallback ? 'Deterministic Fallback' : 'Gemini AI Refined'}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground font-mono">
-                        {plan.dateKey}
-                      </span>
+            <div className="relative space-y-4">
+              {plan.blocks.map((block, index) => {
+                const subj = block.subjectId ? subjectMap.get(block.subjectId) : undefined;
+                const isBreak = block.type === 'break';
+                const isDone = block.status === 'done';
+                const isMissed = block.status === 'missed';
+                const isReasonOpen = Boolean(expandedReasons[block.blockId]);
+                const scoreMeta = getScoreTone(block.score);
+                const isLast = index === plan.blocks.length - 1;
+
+                return (
+                  <div key={block.blockId} className="relative flex gap-3 sm:gap-5">
+                    {/* Desktop Left Time Gutter */}
+                    <div className="hidden w-24 shrink-0 pt-3 text-right font-mono text-xs tabular-nums sm:block">
+                      <p className="font-semibold text-foreground">{block.startTime}</p>
+                      <p className="text-[11px] text-muted-foreground">{block.endTime}</p>
                     </div>
 
-                    <div className="text-xs font-medium text-muted-foreground tabular-nums">
-                      {stats.doneStudy}/{stats.totalStudy} blocks done · {stats.loggedMinutes} min
-                      logged
-                    </div>
-                  </div>
-
-                  <p className="text-sm leading-relaxed text-foreground">{plan.summary}</p>
-
-                  {plan.userNote && (
-                    <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">Your note:</span>{' '}
-                      {plan.userNote}
-                    </p>
-                  )}
-
-                  {/* Re-plan bar */}
-                  <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-3 sm:flex-row sm:items-center">
-                    <Input
-                      placeholder="Optional note for rest of day (e.g., got delayed, keep 2h)..."
-                      value={replanNote}
-                      onChange={(e) => setReplanNote(e.target.value)}
-                      className="h-9 bg-background text-xs"
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={stats.missedCount > 0 ? 'default' : 'outline'}
-                      disabled={replanMutation.isPending}
-                      onClick={() => replanMutation.mutate(plan.id)}
-                      className="shrink-0"
-                    >
-                      {replanMutation.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <RefreshCw className="h-3.5 w-3.5" />
-                      )}
-                      Re-plan Rest of Day
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {plan.blocks.length === 0 ? (
-                <EmptyState
-                  icon={AlertCircle}
-                  title="No pending study tasks to schedule"
-                  description="Add assignments or exams (or mark tasks incomplete) and regenerate your plan."
-                />
-              ) : (
-                <div className="space-y-3">
-                  {plan.blocks.map((block) => {
-                    const subj = block.subjectId ? subjectMap.get(block.subjectId) : undefined;
-                    const isBreak = block.type === 'break';
-                    const isDone = block.status === 'done';
-                    const isMissed = block.status === 'missed';
-
-                    return (
-                      <Card
-                        key={block.blockId}
+                    {/* Vertical Timeline Rail & Node */}
+                    <div className="relative flex flex-col items-center pt-3.5">
+                      <span
+                        aria-hidden="true"
                         className={cn(
-                          'transition-all',
-                          isBreak && 'border-dashed bg-muted/30',
-                          isDone && 'border-emerald-500/40 bg-emerald-500/5',
-                          isMissed && 'border-destructive/40 bg-destructive/5 opacity-80',
+                          'z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200',
+                          isDone
+                            ? 'scale-105 border-success bg-success text-white'
+                            : isMissed
+                              ? 'border-destructive bg-destructive/15 text-red-700 dark:text-destructive'
+                              : isBreak
+                                ? 'border-border bg-muted text-muted-foreground'
+                                : 'border-card bg-card shadow-orbit-sm ring-2 ring-primary/25',
                         )}
                       >
-                        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="min-w-0 space-y-1.5">
+                        {isDone ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : isMissed ? (
+                          <XCircle className="h-3.5 w-3.5" />
+                        ) : isBreak ? (
+                          <Coffee className="h-3 w-3" />
+                        ) : (
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: subj?.color ?? '#4F46E5' }}
+                          />
+                        )}
+                      </span>
+                      {!isLast && (
+                        <span
+                          aria-hidden="true"
+                          className="mt-1 w-px flex-1 bg-border"
+                        />
+                      )}
+                    </div>
+
+                    {/* Block Card */}
+                    <Card
+                      className={cn(
+                        'min-w-0 flex-1 overflow-hidden transition-all duration-200 ease-orbit',
+                        isBreak && 'border-dashed bg-muted/35',
+                        isDone && 'border-success/40 bg-success/[0.04]',
+                        isMissed && 'border-destructive/40 bg-destructive/[0.04]',
+                        !isBreak && !isDone && !isMissed && 'hover:shadow-orbit-md',
+                      )}
+                    >
+                      <CardContent className="space-y-3 p-4 sm:p-5">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0 flex-1 space-y-2">
+                            {/* Metadata Chips */}
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold">
+                              {/* Mobile Time Pill */}
+                              <span className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums sm:hidden">
                                 <Clock className="h-3 w-3 text-primary" />
                                 {block.startTime}–{block.endTime}
                               </span>
-                              <span className="text-xs text-muted-foreground tabular-nums">
+
+                              {subj && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-0.5 text-xs font-semibold">
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: subj.color }}
+                                  />
+                                  {subj.code}
+                                </span>
+                              )}
+
+                              <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                                 {block.durationMinutes} min
                               </span>
+
                               {!isBreak && block.score > 0 && (
-                                <Badge variant="secondary">Priority Score {block.score}</Badge>
-                              )}
-                              {subj && (
-                                <Badge
-                                  variant="outline"
-                                  style={{ borderColor: subj.color, color: subj.color }}
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                                    scoreMeta.className,
+                                  )}
                                 >
-                                  {subj.code}
-                                </Badge>
+                                  {scoreMeta.label}
+                                </span>
                               )}
+
+                              {!isBreak && block.reason && (
+                                <button
+                                  type="button"
+                                  aria-expanded={isReasonOpen}
+                                  onClick={() => toggleReason(block.blockId)}
+                                  className={cn(
+                                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                                    isReasonOpen
+                                      ? 'border-primary/40 bg-primary/10 text-primary'
+                                      : 'bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground',
+                                  )}
+                                >
+                                  <Sparkles className="h-3 w-3" />
+                                  Why this?
+                                  <ChevronDown
+                                    className={cn(
+                                      'h-3 w-3 transition-transform duration-200',
+                                      isReasonOpen && 'rotate-180',
+                                    )}
+                                  />
+                                </button>
+                              )}
+
                               {isDone && <Badge variant="success">Done</Badge>}
                               {isMissed && <Badge variant="destructive">Missed</Badge>}
                             </div>
 
-                            <div className="flex items-center gap-2">
-                              {isBreak && <Coffee className="h-4 w-4 text-muted-foreground" />}
-                              <h3
+                            {/* Block Title */}
+                            <h3 className="font-display text-base font-semibold leading-snug">
+                              <span
                                 className={cn(
-                                  'text-base font-semibold',
-                                  isDone && 'line-through text-muted-foreground',
+                                  'orbit-strike',
+                                  isDone && 'orbit-strike-done text-muted-foreground',
                                 )}
                               >
                                 {block.title}
-                              </h3>
-                            </div>
-
-                            <p className="text-xs leading-relaxed text-muted-foreground">
-                              {block.reason}
-                            </p>
+                              </span>
+                            </h3>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          {/* Per-Block Actions */}
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                             {!isDone && (
                               <Button
                                 size="sm"
@@ -450,7 +860,7 @@ export function PlanMyDayPage() {
                                     status: 'done',
                                   })
                                 }
-                                className="border-emerald-500/35 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
+                                className="border-success/35 text-emerald-700 hover:bg-success/10 dark:text-success"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Done
@@ -469,7 +879,7 @@ export function PlanMyDayPage() {
                                     status: 'missed',
                                   })
                                 }
-                                className="border-destructive/35 hover:bg-destructive/10 hover:text-destructive"
+                                className="border-destructive/35 text-red-700 hover:bg-destructive/10 dark:text-destructive"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
                                 Missed
@@ -488,22 +898,58 @@ export function PlanMyDayPage() {
                                     status: 'pending',
                                   })
                                 }
+                                aria-label="Reset block to pending"
                                 title="Reset to pending"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                               </Button>
                             )}
                           </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+                        </div>
+
+                        {/* Expandable AI Rationale ("Why this?") */}
+                        {isReasonOpen && block.reason && (
+                          <div className="rounded-control border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
+                            <span className="font-semibold text-primary">AI Rationale: </span>
+                            {block.reason}
+                          </div>
+                        )}
+
+                        {/* Break note (compact) */}
+                        {isBreak && block.reason && (
+                          <p className="text-xs text-muted-foreground">{block.reason}</p>
+                        )}
+
+                        {/* Re-plan CTA offered directly when a block is marked Missed */}
+                        {isMissed && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-destructive/25 bg-card/80 px-3 py-2 text-xs">
+                            <span className="text-muted-foreground">
+                              Missed this block? Re-pack remaining tasks from right now.
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={replanMutation.isPending}
+                              onClick={() => replanMutation.mutate(plan.id)}
+                            >
+                              {replanMutation.isPending ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              )}
+                              Re-plan Rest of Day
+                            </Button>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
