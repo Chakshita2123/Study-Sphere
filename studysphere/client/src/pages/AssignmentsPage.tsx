@@ -21,6 +21,7 @@ import type {
   AssignmentDto,
   AssignmentPriority,
   AssignmentStatus,
+  DashboardDto,
   SubjectDto,
 } from '@shared/types/domain';
 import {
@@ -147,13 +148,18 @@ export function AssignmentsPage() {
     mutationFn: ({ id, nextStatus }: { id: string; nextStatus: AssignmentStatus }) =>
       updateAssignmentApi(id, { status: nextStatus }),
     onMutate: async ({ id, nextStatus }) => {
-      await queryClient.cancelQueries({ queryKey: assignmentKeys.all });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: assignmentKeys.all }),
+        queryClient.cancelQueries({ queryKey: dashboardKeys.all }),
+      ]);
 
       const previousQueries = queryClient.getQueriesData<{
         data: AssignmentDto[];
         meta?: PaginationMeta;
       }>({ queryKey: assignmentKeys.all });
+      const previousDashboard = queryClient.getQueryData<DashboardDto>(dashboardKeys.all);
 
+      const nowIso = new Date().toISOString();
       const nowMs = Date.now();
       for (const [key, cached] of previousQueries) {
         if (!cached) continue;
@@ -166,18 +172,32 @@ export function AssignmentsPage() {
               ...item,
               status: nextStatus,
               isOverdue: nextStatus !== 'completed' && dueMs < nowMs,
+              completedAt: nextStatus === 'completed' ? nowIso : undefined,
             };
           }),
         });
       }
 
-      return { previousQueries };
+      if (previousDashboard) {
+        queryClient.setQueryData<DashboardDto>(dashboardKeys.all, {
+          ...previousDashboard,
+          upcomingDeadlines:
+            nextStatus === 'completed'
+              ? previousDashboard.upcomingDeadlines.filter((item) => item.id !== id)
+              : previousDashboard.upcomingDeadlines,
+        });
+      }
+
+      return { previousQueries, previousDashboard };
     },
     onError: (error, _vars, context) => {
       if (context?.previousQueries) {
         for (const [key, snapshot] of context.previousQueries) {
           queryClient.setQueryData(key, snapshot);
         }
+      }
+      if (context?.previousDashboard) {
+        queryClient.setQueryData(dashboardKeys.all, context.previousDashboard);
       }
       toast({
         variant: 'error',

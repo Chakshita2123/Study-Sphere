@@ -4,6 +4,7 @@ import type {
   AssignmentPriority,
   AssignmentStatus,
 } from '@shared/types/domain';
+import { classifyAssignmentDeadline } from '../utils/assignmentDeadlines';
 
 export interface AssignmentDocument extends Document {
   _id: mongoose.Types.ObjectId;
@@ -15,6 +16,7 @@ export interface AssignmentDocument extends Document {
   priority: AssignmentPriority;
   status: AssignmentStatus;
   estimatedHours: number;
+  completedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +67,9 @@ const assignmentSchema = new Schema<AssignmentDocument>(
       max: 100,
       default: 1,
     },
+    completedAt: {
+      type: Date,
+    },
   },
   { timestamps: true },
 );
@@ -89,12 +94,19 @@ export function toAssignmentDto(
     | 'priority'
     | 'status'
     | 'estimatedHours'
+    | 'completedAt'
     | 'createdAt'
     | 'updatedAt'
   >,
   now = new Date(),
+  timeZone = 'Asia/Kolkata',
 ): AssignmentDto {
-  const isOverdue = doc.status !== 'completed' && doc.dueDate.getTime() < now.getTime();
+  const { isOverdue, deadlineStatus } = classifyAssignmentDeadline(
+    doc.dueDate,
+    doc.status,
+    now,
+    timeZone,
+  );
   return {
     id: doc._id.toString(),
     userId: doc.userId.toString(),
@@ -106,6 +118,8 @@ export function toAssignmentDto(
     status: doc.status,
     estimatedHours: doc.estimatedHours,
     isOverdue,
+    deadlineStatus,
+    ...(doc.completedAt ? { completedAt: doc.completedAt.toISOString() } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

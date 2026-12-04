@@ -89,7 +89,7 @@ export async function getDashboardOverview(
     todayDateKey,
     subjects: subjects.map(toSubjectDto),
     attendance,
-    upcomingDeadlines: assignments.map((doc) => toAssignmentDto(doc, now)),
+    upcomingDeadlines: assignments.map((doc) => toAssignmentDto(doc, now, timezone)),
     upcomingExams: exams.map(toExamDto),
     todayTimetable: todaySlots.map(toTimetableDto),
     todayPlan: todayPlanDoc ? toStudyPlanDto(todayPlanDoc) : null,

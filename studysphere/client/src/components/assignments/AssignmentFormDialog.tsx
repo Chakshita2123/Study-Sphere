@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -63,26 +64,41 @@ export function AssignmentFormDialog({
     formState: { errors },
   } = useForm<AssignmentFormValues>({
     resolver: zodResolver(assignmentFormSchema),
-    values: editingAssignment
-      ? {
-          subjectId: editingAssignment.subjectId,
-          title: editingAssignment.title,
-          description: editingAssignment.description ?? '',
-          dueDateLocal: toLocalDateTimeInputValue(editingAssignment.dueDate),
-          priority: editingAssignment.priority,
-          status: editingAssignment.status,
-          estimatedHours: editingAssignment.estimatedHours,
-        }
-      : {
-          subjectId: subjects[0]?.id ?? '',
-          title: '',
-          description: '',
-          dueDateLocal: toLocalDateTimeInputValue(),
-          priority: 'medium',
-          status: 'todo',
-          estimatedHours: 1,
-        },
+    defaultValues: {
+      subjectId: subjects[0]?.id ?? '',
+      title: '',
+      description: '',
+      dueDateLocal: toLocalDateTimeInputValue(),
+      priority: 'medium',
+      status: 'todo',
+      estimatedHours: 1,
+    },
   });
+
+  useEffect(() => {
+    if (!open) return;
+    reset(
+      editingAssignment
+        ? {
+            subjectId: editingAssignment.subjectId,
+            title: editingAssignment.title,
+            description: editingAssignment.description ?? '',
+            dueDateLocal: toLocalDateTimeInputValue(editingAssignment.dueDate),
+            priority: editingAssignment.priority,
+            status: editingAssignment.status,
+            estimatedHours: editingAssignment.estimatedHours,
+          }
+        : {
+            subjectId: subjects[0]?.id ?? '',
+            title: '',
+            description: '',
+            dueDateLocal: toLocalDateTimeInputValue(),
+            priority: 'medium',
+            status: 'todo',
+            estimatedHours: 1,
+          },
+    );
+  }, [open, editingAssignment, subjects, reset]);
 
   const mutation = useMutation({
     mutationFn: (values: AssignmentFormValues) => {

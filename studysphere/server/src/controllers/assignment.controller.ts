@@ -17,13 +17,17 @@ import type {
 export const listAssignmentsController = asyncHandler(async (req: Request, res: Response) => {
   if (!req.user) throw ApiError.unauthorized();
   const query = req.query as unknown as ListAssignmentsQuery;
-  const { assignments, meta } = await listAssignments(req.user.id, query);
+  const { assignments, meta } = await listAssignments(req.user.id, query, req.user.timezone);
   sendSuccess(res, assignments, { meta });
 });
 
 export const createAssignmentController = asyncHandler(async (req: Request, res: Response) => {
   if (!req.user) throw ApiError.unauthorized();
-  const assignment = await createAssignment(req.user.id, req.body as CreateAssignmentInput);
+  const assignment = await createAssignment(
+    req.user.id,
+    req.body as CreateAssignmentInput,
+    req.user.timezone,
+  );
   sendSuccess(res, assignment, { statusCode: 201, message: 'Assignment created' });
 });
 
@@ -33,6 +37,7 @@ export const updateAssignmentController = asyncHandler(async (req: Request, res:
     req.user.id,
     req.params.id as string,
     req.body as UpdateAssignmentInput,
+    req.user.timezone,
   );
   sendSuccess(res, assignment, { message: 'Assignment updated' });
 });

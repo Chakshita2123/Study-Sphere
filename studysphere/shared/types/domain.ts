@@ -1,6 +1,7 @@
 export type AttendanceStatus = 'present' | 'absent' | 'cancelled';
 export type AssignmentPriority = 'low' | 'medium' | 'high';
 export type AssignmentStatus = 'todo' | 'in_progress' | 'completed';
+export type DeadlineStatus = 'completed' | 'overdue' | 'due_today' | 'due_this_week' | 'upcoming';
 export type ExamType = 'quiz' | 'midsem' | 'endsem';
 export type StudyBlockStatus = 'pending' | 'done' | 'missed';
 export type StudyBlockType = 'study' | 'break';
@@ -80,6 +81,8 @@ export interface AssignmentDto {
   status: AssignmentStatus;
   estimatedHours: number;
   isOverdue: boolean;
+  deadlineStatus?: DeadlineStatus;
+  completedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -22,8 +22,16 @@ function escapeRegex(value: string): string {
 export async function listAssignments(
   userId: string,
   query: ListAssignmentsQuery,
+  timeZone = 'Asia/Kolkata',
 ): Promise<{ assignments: AssignmentDto[]; meta: PaginationMeta }> {
   const now = new Date();
+  if (query.overdue === 'true' && query.status === 'completed') {
+    return {
+      assignments: [],
+      meta: buildPaginationMeta(query.page, query.limit, 0),
+    };
+  }
+
   const filter: Record<string, unknown> = {
     userId: new mongoose.Types.ObjectId(userId),
   };
@@ -38,7 +46,9 @@ export async function listAssignments(
     filter.priority = query.priority;
   }
   if (query.overdue === 'true') {
-    filter.status = { $ne: 'completed' };
+    if (!query.status) {
+      filter.status = { $ne: 'completed' };
+    }
     filter.dueDate = { $lt: now };
   } else if (query.overdue === 'false') {
     filter.$or = [{ status: 'completed' }, { dueDate: { $gte: now } }];
@@ -82,7 +92,7 @@ export async function listAssignments(
     const total = result?.totalCount[0]?.count ?? 0;
 
     return {
-      assignments: items.map((doc) => toAssignmentDto(doc, now)),
+      assignments: items.map((doc) => toAssignmentDto(doc, now, timeZone)),
       meta: buildPaginationMeta(query.page, query.limit, total),
     };
   }
@@ -98,7 +108,7 @@ export async function listAssignments(
   ]);
 
   return {
-    assignments: docs.map((doc) => toAssignmentDto(doc, now)),
+    assignments: docs.map((doc) => toAssignmentDto(doc, now, timeZone)),
     meta: buildPaginationMeta(query.page, query.limit, total),
   };
 }
@@ -106,12 +116,14 @@ export async function listAssignments(
 export async function createAssignment(
   userId: string,
   input: CreateAssignmentInput,
+  timeZone = 'Asia/Kolkata',
 ): Promise<AssignmentDto> {
   const subjectExists = await SubjectModel.exists({ _id: input.subjectId, userId });
   if (!subjectExists) {
     throw ApiError.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
   }
 
+  const now = new Date();
   const doc = await AssignmentModel.create({
     userId,
     subjectId: input.subjectId,
@@ -121,16 +133,23 @@ export async function createAssignment(
     priority: input.priority,
     status: input.status,
     estimatedHours: input.estimatedHours,
+    ...(input.status === 'completed' ? { completedAt: now } : {}),
   });
 
-  return toAssignmentDto(doc);
+  return toAssignmentDto(doc, now, timeZone);
 }
 
 export async function updateAssignment(
   userId: string,
   assignmentId: string,
   input: UpdateAssignmentInput,
+  timeZone = 'Asia/Kolkata',
 ): Promise<AssignmentDto> {
+  const existing = await AssignmentModel.findOne({ _id: assignmentId, userId });
+  if (!existing) {
+    throw ApiError.notFound('Assignment not found', 'ASSIGNMENT_NOT_FOUND');
+  }
+
   if (input.subjectId) {
     const subjectExists = await SubjectModel.exists({ _id: input.subjectId, userId });
     if (!subjectExists) {
@@ -138,9 +157,22 @@ export async function updateAssignment(
     }
   }
 
+  const now = new Date();
+  const setFields: Record<string, unknown> = { ...input };
+  const unsetFields: Record<string, 1> = {};
+
+  if (input.status === 'completed' && existing.status !== 'completed') {
+    setFields.completedAt = now;
+  } else if (input.status && input.status !== 'completed') {
+    unsetFields.completedAt = 1;
+  }
+
   const doc = await AssignmentModel.findOneAndUpdate(
     { _id: assignmentId, userId },
-    { $set: input },
+    {
+      $set: setFields,
+      ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
+    },
     { new: true, runValidators: true },
   );
 
@@ -148,7 +180,7 @@ export async function updateAssignment(
     throw ApiError.notFound('Assignment not found', 'ASSIGNMENT_NOT_FOUND');
   }
 
-  return toAssignmentDto(doc);
+  return toAssignmentDto(doc, now, timeZone);
 }
 
 export async function deleteAssignment(
