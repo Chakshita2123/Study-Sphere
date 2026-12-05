@@ -11,11 +11,13 @@ import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
+  HelpCircle,
   Pencil,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type {
   AttendanceRecordDto,
   AttendanceStatus,
@@ -565,6 +567,16 @@ export function AttendancePage() {
                         <Ban className="h-3.5 w-3.5 shrink-0" />
                         <span>Cancel</span>
                       </Button>
+                    </div>
+
+                    <div className="pt-1">
+                      <Link
+                        to={`/assistant?tab=quiz&subjectId=${item.subjectId}`}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-control border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" />
+                        Quiz me on this
+                      </Link>
                     </div>
                   </div>
                 </CardContent>

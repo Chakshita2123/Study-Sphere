@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   BookOpenCheck,
+  Check,
   CheckCircle2,
+  Clock,
+  Copy,
   Eye,
   FileText,
   HelpCircle,
@@ -15,11 +20,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import type {
   AiExplainResult,
+  AiMcqItem,
   AiQuizResult,
+  AiShortAnswerItem,
   AiSummarizeResult,
 } from '@shared/types/domain';
 import { explainTopicApi, generateQuizApi, summarizeTextApi } from '../api/ai.api';
@@ -41,9 +48,13 @@ import { cn } from '../lib/utils';
 
 type AssistantTab = 'explain' | 'summarize' | 'quiz';
 
+type QuizStepItem =
+  | { kind: 'mcq'; item: AiMcqItem; index: number }
+  | { kind: 'short'; item: AiShortAnswerItem; index: number };
+
 const explainSchema = z.object({
-  topic: z.string().trim().min(2, 'Enter a topic (at least 2 characters)').max(160),
-  level: z.enum(['beginner', 'intermediate', 'exam_prep']),
+  topic: z.string().trim().min(2, 'Enter a topic (at least 2 characters)').max(200),
+  level: z.enum(['simple', 'detailed']),
 });
 
 const summarizeSchema = z.object({
@@ -52,59 +63,176 @@ const summarizeSchema = z.object({
     .trim()
     .min(40, 'Paste at least 40 characters of notes to summarise')
     .max(15000, 'Text must be under 15,000 characters'),
-  format: z.enum(['bullets', 'cornell', 'quick_revision']),
+  style: z.enum(['short', 'bullets', 'exam-notes']),
 });
 
 const quizSchema = z.object({
-  topic: z.string().trim().max(160),
-  mcqCount: z.number().int().min(1, 'Min 1 MCQ').max(10, 'Max 10 MCQs'),
-  shortAnswerCount: z
-    .number()
-    .int()
-    .min(1, 'Min 1 short answer')
-    .max(6, 'Max 6 short answers'),
+  topic: z.string().trim().max(200),
+  count: z.number().int().min(3, 'Minimum 3 questions').max(10, 'Maximum 10 questions'),
+  difficulty: z.enum(['easy', 'medium', 'hard']),
 });
 
 type ExplainFormValues = z.infer<typeof explainSchema>;
 type SummarizeFormValues = z.infer<typeof summarizeSchema>;
 type QuizFormValues = z.infer<typeof quizSchema>;
 
-const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
+
+function getFriendlyAiError(error: unknown, fallback: string): { title: string; description: string } {
+  if (error instanceof ApiClientError) {
+    if (error.status === 429 || error.code === 'RATE_LIMIT_EXCEEDED' || error.code === 'AI_RATE_LIMITED') {
+      return {
+        title: 'AI rate limit reached',
+        description: error.message || 'You have hit the AI request limit. Wait a few minutes and try again.',
+      };
+    }
+    if (error.status === 503 || error.code === 'AI_NOT_CONFIGURED') {
+      return {
+        title: 'AI assistant unavailable',
+        description: error.message || 'The AI service is currently unavailable. Please try again later.',
+      };
+    }
+    return {
+      title: 'Request could not be completed',
+      description: error.message || fallback,
+    };
+  }
+  return { title: 'Request failed', description: fallback };
+}
+
+function formatExplainMarkdown(result: AiExplainResult): string {
+  const parts = [
+    `# ${result.topic}`,
+    result.subjectName ? `Subject: ${result.subjectName}` : '',
+    '',
+    result.explanation,
+    '',
+    '## Key Points',
+    ...result.keyPoints.map((pt) => `- ${pt}`),
+    result.example ? `\n## Worked Example\n${result.example}` : '',
+    result.commonMistake ? `\n## Common Exam Mistake\n${result.commonMistake}` : '',
+  ];
+  return parts.filter(Boolean).join('\n');
+}
+
+function formatSummarizeMarkdown(result: AiSummarizeResult): string {
+  const parts = [
+    '# Summary',
+    result.summary,
+    '',
+    '## Key Takeaways',
+    ...result.keyTakeaways.map((t) => `- ${t}`),
+    ...(result.termsToRemember.length > 0
+      ? [
+          '',
+          '## Terms to Remember',
+          ...result.termsToRemember.map((t) => `- **${t.term}**: ${t.definition}`),
+        ]
+      : []),
+  ];
+  return parts.join('\n');
+}
+
+function formatQuizMarkdown(result: AiQuizResult): string {
+  const parts = [
+    `# Practice Quiz${result.subjectName ? ` — ${result.subjectName}` : ''}`,
+    result.topic ? `Topic: ${result.topic}` : '',
+    '',
+    ...result.mcqs.map(
+      (q, i) =>
+        `Q${i + 1}. ${q.question}\n${q.options
+          .map((opt, idx) => `  ${OPTION_LETTERS[idx] ?? idx + 1}. ${opt}`)
+          .join('\n')}\nAnswer: ${OPTION_LETTERS[q.correctIndex] ?? q.correctIndex + 1} — ${q.explanation}`,
+    ),
+    '',
+    ...result.shortAnswers.map(
+      (sa, i) =>
+        `Short Answer ${i + 1}. ${sa.question}\nModel Answer: ${sa.modelAnswer || sa.sampleAnswer || ''}`,
+    ),
+  ];
+  return parts.filter(Boolean).join('\n\n');
+}
 
 export function AiAssistantPage() {
   const { toast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const [activeTab, setActiveTab] = useState<AssistantTab>('explain');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const subjectsQuery = useQuery({ queryKey: subjectKeys.all, queryFn: listSubjectsApi });
   const subjects = subjectsQuery.data ?? [];
-  const effectiveQuizSubjectId = selectedSubjectId || subjects[0]?.id || '';
 
   const [explainResult, setExplainResult] = useState<AiExplainResult | null>(null);
-  const [explainLevelUsed, setExplainLevelUsed] = useState<
-    'beginner' | 'intermediate' | 'exam_prep'
-  >('intermediate');
+  const [explainLevelUsed, setExplainLevelUsed] = useState<'simple' | 'detailed'>('simple');
   const [sumResult, setSumResult] = useState<AiSummarizeResult | null>(null);
   const [quizResult, setQuizResult] = useState<AiQuizResult | null>(null);
+  const [quizSubjectUsed, setQuizSubjectUsed] = useState<string>('');
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [revealedShortIds, setRevealedShortIds] = useState<Record<string, boolean>>({});
+  const [quizStepIndex, setQuizStepIndex] = useState(0);
+  const [quizSummaryOpen, setQuizSummaryOpen] = useState(false);
 
   const explainForm = useForm<ExplainFormValues>({
     resolver: zodResolver(explainSchema),
-    defaultValues: { topic: '', level: 'intermediate' },
+    defaultValues: { topic: '', level: 'simple' },
   });
 
   const summarizeForm = useForm<SummarizeFormValues>({
     resolver: zodResolver(summarizeSchema),
-    defaultValues: { text: '', format: 'bullets' },
+    defaultValues: { text: '', style: 'bullets' },
   });
 
   const quizForm = useForm<QuizFormValues>({
     resolver: zodResolver(quizSchema),
-    defaultValues: { topic: '', mcqCount: 4, shortAnswerCount: 2 },
+    defaultValues: { topic: '', count: 5, difficulty: 'medium' },
   });
 
+  // Support deep links such as /assistant?tab=quiz&subjectId=...&topic=...
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const subjectParam = searchParams.get('subjectId');
+    const topicParam = searchParams.get('topic');
+    if (!tabParam && !subjectParam && !topicParam) return;
+
+    if (tabParam === 'explain' || tabParam === 'summarize' || tabParam === 'quiz') {
+      setActiveTab(tabParam);
+    }
+    if (subjectParam) {
+      setSelectedSubjectId(subjectParam);
+    }
+    if (topicParam) {
+      if (tabParam === 'explain') {
+        explainForm.setValue('topic', topicParam);
+      } else {
+        quizForm.setValue('topic', topicParam);
+      }
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('tab');
+    next.delete('subjectId');
+    next.delete('topic');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, explainForm, quizForm]);
+
   const sumTextWatch = summarizeForm.watch('text');
+
+  const copyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(key);
+      toast({ variant: 'success', title: 'Copied to clipboard' });
+      window.setTimeout(() => setCopiedId((prev) => (prev === key ? null : prev)), 1800);
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Clipboard unavailable',
+        description: 'Copy the text manually from the card.',
+      });
+    }
+  };
 
   const explainMutation = useMutation({
     mutationFn: (values: ExplainFormValues) => {
@@ -116,12 +244,10 @@ export function AiAssistantPage() {
       });
     },
     onSuccess: (data) => setExplainResult(data),
-    onError: (err) =>
-      toast({
-        variant: 'error',
-        title: 'Explain failed',
-        description: err instanceof ApiClientError ? err.message : 'Please try again.',
-      }),
+    onError: (err) => {
+      const info = getFriendlyAiError(err, 'Please try again.');
+      toast({ variant: 'error', title: info.title, description: info.description });
+    },
   });
 
   const summarizeMutation = useMutation({
@@ -129,43 +255,68 @@ export function AiAssistantPage() {
       summarizeTextApi({
         subjectId: selectedSubjectId || undefined,
         text: values.text,
-        format: values.format,
+        style: values.style,
       }),
     onSuccess: (data) => setSumResult(data),
-    onError: (err) =>
-      toast({
-        variant: 'error',
-        title: 'Summarise failed',
-        description: err instanceof ApiClientError ? err.message : 'Please try again.',
-      }),
+    onError: (err) => {
+      const info = getFriendlyAiError(err, 'Please try again.');
+      toast({ variant: 'error', title: info.title, description: info.description });
+    },
   });
 
   const quizMutation = useMutation({
-    mutationFn: (values: QuizFormValues) =>
-      generateQuizApi({
-        subjectId: effectiveQuizSubjectId,
-        topic: values.topic || undefined,
-        mcqCount: values.mcqCount,
-        shortAnswerCount: values.shortAnswerCount,
-      }),
+    mutationFn: (values: QuizFormValues) => {
+      if (!selectedSubjectId && values.topic.trim().length < 2) {
+        throw new ApiClientError(
+          400,
+          'Select a subject or enter a topic (at least 2 characters).',
+          'VALIDATION_ERROR',
+        );
+      }
+      setQuizSubjectUsed(selectedSubjectId);
+      return generateQuizApi({
+        subjectId: selectedSubjectId || undefined,
+        topic: values.topic.trim() || undefined,
+        count: values.count,
+        difficulty: values.difficulty,
+      });
+    },
     onSuccess: (data) => {
       setQuizResult(data);
       setSelectedAnswers({});
       setRevealedShortIds({});
+      setQuizStepIndex(0);
+      setQuizSummaryOpen(false);
       toast({ variant: 'success', title: 'Practice quiz ready' });
     },
-    onError: (err) =>
-      toast({
-        variant: 'error',
-        title: 'Quiz generation failed',
-        description: err instanceof ApiClientError ? err.message : 'Please try again.',
-      }),
+    onError: (err) => {
+      const info = getFriendlyAiError(err, 'Please try again.');
+      toast({ variant: 'error', title: info.title, description: info.description });
+    },
   });
+
+  const quizSteps = useMemo<QuizStepItem[]>(() => {
+    if (!quizResult) return [];
+    const items: QuizStepItem[] = [];
+    quizResult.mcqs.forEach((item, index) => items.push({ kind: 'mcq', item, index }));
+    quizResult.shortAnswers.forEach((item, index) => items.push({ kind: 'short', item, index }));
+    return items;
+  }, [quizResult]);
 
   const retryQuiz = () => {
     setSelectedAnswers({});
     setRevealedShortIds({});
+    setQuizStepIndex(0);
+    setQuizSummaryOpen(false);
     toast({ variant: 'info', title: 'Quiz reset — try again!' });
+  };
+
+  const startNewQuiz = () => {
+    setQuizResult(null);
+    setSelectedAnswers({});
+    setRevealedShortIds({});
+    setQuizStepIndex(0);
+    setQuizSummaryOpen(false);
   };
 
   const totalMcqs = quizResult?.mcqs.length ?? 0;
@@ -175,15 +326,20 @@ export function AiAssistantPage() {
   const correctCount = quizResult
     ? quizResult.mcqs.filter((q) => selectedAnswers[q.id] === q.correctIndex).length
     : 0;
-  const allMcqsAnswered = totalMcqs > 0 && answeredCount === totalMcqs;
   const scorePct = totalMcqs > 0 ? Math.round((correctCount / totalMcqs) * 100) : 0;
+
+  const activeQuizStep = quizSteps[quizStepIndex];
+  const logSessionSubject = quizSubjectUsed || subjects[0]?.id || '';
+  const logSessionNote = quizResult
+    ? `Quiz practice: ${quizResult.topic || quizResult.subjectName || 'Study Review'} (${correctCount}/${totalMcqs} MCQs)`
+    : 'AI Quiz practice';
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Gemini Study Companion"
         title="AI Assistant"
-        description="Pick a subject context and switch between Explain, Summarise, and Interactive Quiz modes."
+        description="Pick an optional subject context and switch between Explain, Summarise, and Interactive Quiz modes."
         actions={
           <div className="w-full sm:w-64">
             <Select
@@ -191,11 +347,7 @@ export function AiAssistantPage() {
               value={selectedSubjectId}
               onChange={(e) => setSelectedSubjectId(e.target.value)}
             >
-              <option value="">
-                {activeTab === 'quiz' && subjects[0]
-                  ? `Auto: ${subjects[0].code} — ${subjects[0].name}`
-                  : 'General / Any Subject'}
-              </option>
+              <option value="">General / Any Subject</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} — {s.name}
@@ -279,11 +431,10 @@ export function AiAssistantPage() {
               </div>
 
               <div>
-                <Label htmlFor="exp-level">Depth</Label>
+                <Label htmlFor="exp-level">Explanation Level</Label>
                 <Select id="exp-level" {...explainForm.register('level')}>
-                  <option value="beginner">Beginner (intuitive basics)</option>
-                  <option value="intermediate">Intermediate (college standard)</option>
-                  <option value="exam_prep">Exam Prep (concise &amp; high-yield)</option>
+                  <option value="simple">Simple (clear &amp; intuitive)</option>
+                  <option value="detailed">Detailed (in-depth &amp; exam-ready)</option>
                 </Select>
               </div>
 
@@ -312,36 +463,60 @@ export function AiAssistantPage() {
             {explainMutation.isPending ? (
               <SkeletonCard lines={5} />
             ) : explainMutation.isError ? (
-              <ErrorState
-                title="Could not generate explanation"
-                description="Check your connection or AI configuration and try again."
-                onRetry={() =>
-                  explainForm.handleSubmit((v) => explainMutation.mutate(v))()
-                }
-              />
+              (() => {
+                const errInfo = getFriendlyAiError(
+                  explainMutation.error,
+                  'Check your connection or try again.',
+                );
+                return (
+                  <ErrorState
+                    title={errInfo.title}
+                    description={errInfo.description}
+                    onRetry={() =>
+                      explainForm.handleSubmit((v) => explainMutation.mutate(v))()
+                    }
+                  />
+                );
+              })()
             ) : !explainResult ? (
               <EmptyState
                 icon={Lightbulb}
                 title="Ask about any syllabus topic"
-                description="Choose a subject above and enter a concept to get formatted markdown notes and worked examples."
+                description="Choose an optional subject above and enter a concept to get formatted markdown notes and worked examples."
               />
             ) : (
               <Card>
-                <CardHeader>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {explainResult.subjectName && (
-                      <Badge variant="secondary">{explainResult.subjectName}</Badge>
-                    )}
-                    <Badge>{explainLevelUsed.replace('_', ' ')}</Badge>
+                <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {explainResult.subjectName && (
+                        <Badge variant="secondary">{explainResult.subjectName}</Badge>
+                      )}
+                      <Badge className="capitalize">{explainLevelUsed}</Badge>
+                    </div>
+                    <CardTitle className="mt-2">{explainResult.topic}</CardTitle>
                   </div>
-                  <CardTitle className="mt-2">{explainResult.topic}</CardTitle>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void copyText('explain', formatExplainMarkdown(explainResult))}
+                    aria-label="Copy explanation"
+                  >
+                    {copiedId === 'explain' ? (
+                      <Check className="h-3.5 w-3.5 text-success" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    {copiedId === 'explain' ? 'Copied' : 'Copy'}
+                  </Button>
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <MarkdownContent content={explainResult.explanation} />
 
                   <div>
                     <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Key Takeaways
+                      Key Points
                     </h4>
                     <ul className="list-disc space-y-1.5 pl-5 text-sm">
                       {explainResult.keyPoints.map((pt, idx) => (
@@ -390,11 +565,11 @@ export function AiAssistantPage() {
               className="space-y-4"
             >
               <div>
-                <Label htmlFor="sum-format">Summary Format</Label>
-                <Select id="sum-format" {...summarizeForm.register('format')}>
-                  <option value="bullets">Bullet Points</option>
-                  <option value="quick_revision">Quick Revision Sheet</option>
-                  <option value="cornell">Cornell Notes</option>
+                <Label htmlFor="sum-style">Summary Style</Label>
+                <Select id="sum-style" {...summarizeForm.register('style')}>
+                  <option value="short">Short (ultra-concise synthesis)</option>
+                  <option value="bullets">Bullets (scannable key points)</option>
+                  <option value="exam-notes">Exam Notes (definitions &amp; high-yield)</option>
                 </Select>
               </div>
 
@@ -449,13 +624,21 @@ export function AiAssistantPage() {
             {summarizeMutation.isPending ? (
               <SkeletonCard lines={5} />
             ) : summarizeMutation.isError ? (
-              <ErrorState
-                title="Could not summarise notes"
-                description="Unable to process your notes right now. Try again."
-                onRetry={() =>
-                  summarizeForm.handleSubmit((v) => summarizeMutation.mutate(v))()
-                }
-              />
+              (() => {
+                const errInfo = getFriendlyAiError(
+                  summarizeMutation.error,
+                  'Unable to process your notes right now. Try again.',
+                );
+                return (
+                  <ErrorState
+                    title={errInfo.title}
+                    description={errInfo.description}
+                    onRetry={() =>
+                      summarizeForm.handleSubmit((v) => summarizeMutation.mutate(v))()
+                    }
+                  />
+                );
+              })()
             ) : !sumResult ? (
               <EmptyState
                 icon={FileText}
@@ -464,8 +647,31 @@ export function AiAssistantPage() {
               />
             ) : (
               <Card>
-                <CardHeader>
-                  <CardTitle>Summary &amp; Key Terms</CardTitle>
+                <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {sumResult.style && (
+                        <Badge variant="secondary" className="capitalize">
+                          {sumResult.style.replace('-', ' ')}
+                        </Badge>
+                      )}
+                    </div>
+                    <CardTitle className="mt-1.5">Summary &amp; Key Terms</CardTitle>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void copyText('summarize', formatSummarizeMarkdown(sumResult))}
+                    aria-label="Copy summary"
+                  >
+                    {copiedId === 'summarize' ? (
+                      <Check className="h-3.5 w-3.5 text-success" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    {copiedId === 'summarize' ? 'Copied' : 'Copy'}
+                  </Button>
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <MarkdownContent content={sumResult.summary} />
@@ -515,300 +721,449 @@ export function AiAssistantPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <SectionCard
             title="Practice Quiz Generator"
-            description="Generate interactive MCQs and short-answer prompts for the selected subject."
+            description="Generate an interactive step-by-step quiz by subject or topic."
             className="lg:col-span-4 lg:self-start"
           >
-            {subjects.length === 0 ? (
-              <EmptyState
-                icon={BookOpenCheck}
-                title="Add a subject first"
-                description="Quizzes target one of your semester subjects."
-                action={
-                  <Link to="/attendance">
-                    <Button size="sm">Add Subject</Button>
-                  </Link>
-                }
-              />
-            ) : (
-              <form
-                onSubmit={quizForm.handleSubmit((v) => quizMutation.mutate(v))}
-                className="space-y-4"
-              >
+            <form
+              onSubmit={quizForm.handleSubmit((v) => quizMutation.mutate(v))}
+              className="space-y-4"
+            >
+              <div>
+                <Label htmlFor="quiz-topic">
+                  Topic {selectedSubjectId ? '(optional)' : '(required if no subject selected)'}
+                </Label>
+                <Input
+                  id="quiz-topic"
+                  placeholder="e.g., B+ Trees & Indexing"
+                  {...quizForm.register('topic')}
+                />
+                {quizForm.formState.errors.topic && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                    {quizForm.formState.errors.topic.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label htmlFor="quiz-topic">Focus Topic (optional)</Label>
+                  <Label htmlFor="quiz-count">MCQs (3–10)</Label>
                   <Input
-                    id="quiz-topic"
-                    placeholder="e.g., B+ Trees & Indexing"
-                    {...quizForm.register('topic')}
+                    id="quiz-count"
+                    type="number"
+                    min={3}
+                    max={10}
+                    className={cn(
+                      quizForm.formState.errors.count &&
+                        'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+                    )}
+                    {...quizForm.register('count', { valueAsNumber: true })}
                   />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="quiz-mcq">MCQs (1–10)</Label>
-                    <Input
-                      id="quiz-mcq"
-                      type="number"
-                      min={1}
-                      max={10}
-                      className={cn(
-                        quizForm.formState.errors.mcqCount &&
-                          'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
-                      )}
-                      {...quizForm.register('mcqCount', { valueAsNumber: true })}
-                    />
-                    {quizForm.formState.errors.mcqCount && (
-                      <p className="mt-1 text-xs text-red-700 dark:text-destructive">
-                        {quizForm.formState.errors.mcqCount.message}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="quiz-sa">Short Answer (1–6)</Label>
-                    <Input
-                      id="quiz-sa"
-                      type="number"
-                      min={1}
-                      max={6}
-                      className={cn(
-                        quizForm.formState.errors.shortAnswerCount &&
-                          'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
-                      )}
-                      {...quizForm.register('shortAnswerCount', { valueAsNumber: true })}
-                    />
-                    {quizForm.formState.errors.shortAnswerCount && (
-                      <p className="mt-1 text-xs text-red-700 dark:text-destructive">
-                        {quizForm.formState.errors.shortAnswerCount.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  variant="gradient"
-                  className="w-full"
-                  disabled={quizMutation.isPending || !effectiveQuizSubjectId}
-                >
-                  {quizMutation.isPending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Generating Quiz...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4" />
-                      Generate Practice Set
-                    </>
+                  {quizForm.formState.errors.count && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                      {quizForm.formState.errors.count.message}
+                    </p>
                   )}
-                </Button>
-              </form>
-            )}
+                </div>
+
+                <div>
+                  <Label htmlFor="quiz-difficulty">Difficulty</Label>
+                  <Select id="quiz-difficulty" {...quizForm.register('difficulty')}>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </Select>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                variant="gradient"
+                className="w-full"
+                disabled={quizMutation.isPending}
+              >
+                {quizMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating Quiz...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate Practice Quiz
+                  </>
+                )}
+              </Button>
+            </form>
           </SectionCard>
 
           <div className="space-y-4 lg:col-span-8">
             {quizMutation.isPending ? (
               <div className="space-y-4">
-                <SkeletonCard lines={3} />
-                <SkeletonCard lines={3} />
+                <SkeletonCard lines={4} />
+                <SkeletonCard lines={2} />
               </div>
             ) : quizMutation.isError ? (
-              <ErrorState
-                title="Could not generate quiz"
-                description="Unable to create practice questions right now."
-                onRetry={() => quizForm.handleSubmit((v) => quizMutation.mutate(v))()}
-              />
-            ) : !quizResult ? (
+              (() => {
+                const errInfo = getFriendlyAiError(
+                  quizMutation.error,
+                  'Unable to create practice questions right now.',
+                );
+                return (
+                  <ErrorState
+                    title={errInfo.title}
+                    description={errInfo.description}
+                    onRetry={() => quizForm.handleSubmit((v) => quizMutation.mutate(v))()}
+                  />
+                );
+              })()
+            ) : !quizResult || quizSteps.length === 0 ? (
               <EmptyState
                 icon={BookOpenCheck}
                 title="Test yourself before exams"
-                description="Select a subject above and generate an interactive quiz with instant answer feedback and explanations."
+                description="Choose a subject or enter a topic on the left to start an interactive one-question-at-a-time practice quiz."
               />
-            ) : (
-              <>
-                <Card className="shadow-orbit-md">
-                  <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
+            ) : quizSummaryOpen ? (
+              /* End-of-Quiz Score Summary */
+              <Card className="shadow-orbit-md">
+                <CardContent className="space-y-6 p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                       <ProgressRing
-                        value={
-                          allMcqsAnswered
-                            ? scorePct
-                            : Math.round((answeredCount / Math.max(1, totalMcqs)) * 100)
-                        }
-                        size={68}
-                        strokeWidth={6}
-                        tone={
-                          !allMcqsAnswered
-                            ? 'brand'
-                            : scorePct >= 75
-                              ? 'success'
-                              : scorePct >= 50
-                                ? 'warning'
-                                : 'danger'
-                        }
-                        label={allMcqsAnswered ? `${scorePct}%` : `${answeredCount}/${totalMcqs}`}
+                        value={scorePct}
+                        size={80}
+                        strokeWidth={7}
+                        tone={scorePct >= 75 ? 'success' : scorePct >= 50 ? 'warning' : 'danger'}
+                        label={`${scorePct}%`}
                       />
                       <div>
-                        <p className="font-display text-base font-semibold">
-                          {quizResult.subjectName}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="brand">Quiz Complete</Badge>
+                          {quizResult.difficulty && (
+                            <Badge variant="secondary" className="capitalize">
+                              {quizResult.difficulty}
+                            </Badge>
+                          )}
+                        </div>
+                        <h3 className="mt-1.5 font-display text-lg font-bold">
+                          {quizResult.subjectName || quizResult.topic || 'Practice Quiz'}
+                        </h3>
                         <p className="text-xs text-muted-foreground tabular-nums">
-                          {quizResult.topic || 'Core syllabus concepts'} · {answeredCount}/{totalMcqs}{' '}
-                          MCQs answered · {correctCount} correct
+                          {correctCount} of {totalMcqs} MCQs correct · {quizResult.shortAnswers.length}{' '}
+                          short-answer review{quizResult.shortAnswers.length === 1 ? '' : 's'}
                         </p>
-                        {allMcqsAnswered && (
-                          <p className="mt-1 text-xs font-medium text-primary">
-                            {scorePct >= 80
-                              ? 'Strong mastery — ready for exam speed!'
-                              : scorePct >= 50
-                                ? 'Solid progress — review the missed explanations below.'
-                                : 'Keep practicing — check the explanations and hit Retry.'}
-                          </p>
-                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      {answeredCount > 0 && (
-                        <Button size="sm" variant="outline" onClick={retryQuiz}>
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Retry Quiz
-                        </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void copyText('quiz', formatQuizMarkdown(quizResult))}
+                    >
+                      {copiedId === 'quiz' ? (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
                       )}
+                      {copiedId === 'quiz' ? 'Copied' : 'Copy Quiz'}
+                    </Button>
+                  </div>
+
+                  <p className="rounded-control border bg-background/70 px-4 py-3 text-sm text-foreground">
+                    {scorePct >= 80
+                      ? 'Strong mastery — you are well prepared for exam speed.'
+                      : scorePct >= 50
+                        ? 'Solid foundation — review the missed questions or retry to lock in 100%.'
+                        : 'Great diagnostic run — review the explanations and hit Retry to reinforce weak spots.'}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setQuizSummaryOpen(false)}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        Review Questions
+                      </Button>
+                      <Button type="button" variant="outline" onClick={retryQuiz}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Retry
+                      </Button>
+                      <Button type="button" variant="gradient" onClick={startNewQuiz}>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        New Quiz
+                      </Button>
+                    </div>
+
+                    {logSessionSubject && (
+                      <Link
+                        to={`/productivity?log=1&subjectId=${logSessionSubject}&note=${encodeURIComponent(
+                          logSessionNote,
+                        )}`}
+                      >
+                        <Button type="button" variant="secondary">
+                          <Clock className="h-3.5 w-3.5" />
+                          Log a study session for this
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              /* Single Question Step Card */
+              <div className="space-y-4">
+                <Card className="shadow-orbit-sm">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="default" className="tabular-nums">
+                        Question {quizStepIndex + 1} of {quizSteps.length}
+                      </Badge>
+                      {quizResult.subjectName && (
+                        <Badge variant="secondary">{quizResult.subjectName}</Badge>
+                      )}
+                      {quizResult.topic && (
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {quizResult.topic}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {answeredCount}/{totalMcqs} MCQs answered
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void copyText('quiz', formatQuizMarkdown(quizResult))}
+                        aria-label="Copy entire quiz"
+                      >
+                        {copiedId === 'quiz' ? (
+                          <Check className="h-3.5 w-3.5 text-success" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
 
-                {quizResult.mcqs.map((q, idx) => {
-                  const chosen = selectedAnswers[q.id];
-                  const isAnswered = chosen !== undefined;
-                  const isUserCorrect = chosen === q.correctIndex;
+                {activeQuizStep?.kind === 'mcq' && (
+                  <Card className="shadow-orbit-md">
+                    <CardContent className="space-y-4 p-5 sm:p-6">
+                      {(() => {
+                        const q = activeQuizStep.item;
+                        const chosen = selectedAnswers[q.id];
+                        const isAnswered = chosen !== undefined;
+                        const isUserCorrect = chosen === q.correctIndex;
 
-                  return (
-                    <Card
-                      key={q.id}
-                      className={cn(
-                        'transition-colors',
-                        isAnswered &&
-                          (isUserCorrect
-                            ? 'border-success/40'
-                            : 'border-destructive/40'),
-                      )}
-                    >
-                      <CardContent className="space-y-3 p-5">
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="text-sm font-semibold leading-snug">
-                            Q{idx + 1}. {q.question}
-                          </p>
-                          {isAnswered && (
-                            <Badge variant={isUserCorrect ? 'success' : 'destructive'}>
-                              {isUserCorrect ? 'Correct' : 'Incorrect'}
-                            </Badge>
-                          )}
-                        </div>
+                        return (
+                          <>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <Badge variant="secondary">
+                                  Multiple Choice {activeQuizStep.index + 1}
+                                </Badge>
+                                <p className="pt-1 font-display text-base font-semibold leading-snug">
+                                  {q.question}
+                                </p>
+                              </div>
+                              {isAnswered && (
+                                <Badge variant={isUserCorrect ? 'success' : 'destructive'}>
+                                  {isUserCorrect ? 'Correct' : 'Incorrect'}
+                                </Badge>
+                              )}
+                            </div>
 
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {q.options.map((opt, optIdx) => {
-                            const isSelected = chosen === optIdx;
-                            const isCorrectOpt = optIdx === q.correctIndex;
+                            <div
+                              role="radiogroup"
+                              aria-label={`Options for question ${quizStepIndex + 1}`}
+                              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+                            >
+                              {q.options.map((opt, optIdx) => {
+                                const isSelected = chosen === optIdx;
+                                const isCorrectOpt = optIdx === q.correctIndex;
 
-                            return (
-                              <button
-                                key={optIdx}
+                                return (
+                                  <button
+                                    key={optIdx}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={isSelected}
+                                    disabled={isAnswered}
+                                    onClick={() =>
+                                      setSelectedAnswers((prev) => ({
+                                        ...prev,
+                                        [q.id]: optIdx,
+                                      }))
+                                    }
+                                    className={cn(
+                                      'flex items-center justify-between gap-2 rounded-control border px-3.5 py-3 text-left text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                                      !isAnswered &&
+                                        'bg-background/70 hover:border-primary/40 hover:bg-muted',
+                                      isAnswered &&
+                                        isCorrectOpt &&
+                                        'border-success bg-success/10 text-emerald-700 dark:text-success',
+                                      isAnswered &&
+                                        isSelected &&
+                                        !isCorrectOpt &&
+                                        'border-destructive bg-destructive/10 text-red-700 dark:text-destructive',
+                                      isAnswered &&
+                                        !isSelected &&
+                                        !isCorrectOpt &&
+                                        'opacity-60',
+                                    )}
+                                  >
+                                    <span className="flex min-w-0 items-start gap-2">
+                                      <span className="font-mono font-bold">
+                                        {OPTION_LETTERS[optIdx] ?? optIdx + 1}.
+                                      </span>
+                                      <span>{opt}</span>
+                                    </span>
+                                    {isAnswered && isCorrectOpt && (
+                                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                    )}
+                                    {isAnswered && isSelected && !isCorrectOpt && (
+                                      <XCircle className="h-4 w-4 shrink-0" />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {isAnswered && (
+                              <div className="rounded-control border bg-muted/40 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+                                <span className="font-semibold text-foreground">Explanation: </span>
+                                <MarkdownContent content={q.explanation} inline className="text-xs" />
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {activeQuizStep?.kind === 'short' && (
+                  <Card className="shadow-orbit-md">
+                    <CardContent className="space-y-4 p-5 sm:p-6">
+                      {(() => {
+                        const q = activeQuizStep.item;
+                        const revealed = Boolean(revealedShortIds[q.id]);
+                        const answerText = q.modelAnswer || q.sampleAnswer || '';
+
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="flex-1 space-y-1">
+                                <Badge variant="secondary">
+                                  Short Answer {activeQuizStep.index + 1}
+                                </Badge>
+                                <p className="pt-1 font-display text-base font-semibold leading-snug">
+                                  {q.question}
+                                </p>
+                              </div>
+                              <Button
                                 type="button"
-                                disabled={isAnswered}
+                                size="sm"
+                                variant="outline"
                                 onClick={() =>
-                                  setSelectedAnswers((prev) => ({
+                                  setRevealedShortIds((prev) => ({
                                     ...prev,
-                                    [q.id]: optIdx,
+                                    [q.id]: !prev[q.id],
                                   }))
                                 }
-                                className={cn(
-                                  'flex items-center justify-between gap-2 rounded-control border px-3.5 py-2.5 text-left text-xs font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                                  !isAnswered &&
-                                    'bg-background/70 hover:border-primary/40 hover:bg-muted',
-                                  isAnswered &&
-                                    isCorrectOpt &&
-                                    'border-success bg-success/10 text-emerald-700 dark:text-success',
-                                  isAnswered &&
-                                    isSelected &&
-                                    !isCorrectOpt &&
-                                    'border-destructive bg-destructive/10 text-red-700 dark:text-destructive',
-                                  isAnswered &&
-                                    !isSelected &&
-                                    !isCorrectOpt &&
-                                    'opacity-60',
-                                )}
                               >
-                                <span className="flex min-w-0 items-start gap-2">
-                                  <span className="font-mono font-bold">
-                                    {OPTION_LETTERS[optIdx] ?? optIdx + 1}.
-                                  </span>
-                                  <span>{opt}</span>
-                                </span>
-                                {isAnswered && isCorrectOpt && (
-                                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                <Eye className="h-3.5 w-3.5" />
+                                {revealed ? 'Hide Answer' : 'Reveal answer'}
+                              </Button>
+                            </div>
+
+                            {revealed && (
+                              <div className="space-y-2.5 rounded-control border bg-background/70 p-4 text-xs">
+                                <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                                  Model Answer
+                                </p>
+                                <MarkdownContent content={answerText} />
+                                {q.keyPoints.length > 0 && (
+                                  <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+                                    {q.keyPoints.map((kp, kIdx) => (
+                                      <li key={kIdx}>{kp}</li>
+                                    ))}
+                                  </ul>
                                 )}
-                                {isAnswered && isSelected && !isCorrectOpt && (
-                                  <XCircle className="h-4 w-4 shrink-0" />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {isAnswered && (
-                          <div className="rounded-control border bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
-                            <span className="font-semibold text-foreground">Explanation: </span>
-                            <MarkdownContent content={q.explanation} inline className="text-xs" />
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-
-                {quizResult.shortAnswers.map((q, idx) => {
-                  const revealed = Boolean(revealedShortIds[q.id]);
-                  return (
-                    <Card key={q.id}>
-                      <CardContent className="space-y-3 p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <p className="flex-1 text-sm font-semibold leading-snug">
-                            Short Answer {idx + 1}: {q.question}
-                          </p>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setRevealedShortIds((prev) => ({
-                                ...prev,
-                                [q.id]: !prev[q.id],
-                              }))
-                            }
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            {revealed ? 'Hide Answer' : 'Reveal Answer'}
-                          </Button>
-                        </div>
-
-                        {revealed && (
-                          <div className="space-y-2.5 rounded-control border bg-background/70 p-4 text-xs">
-                            <MarkdownContent content={q.sampleAnswer} />
-                            {q.keyPoints.length > 0 && (
-                              <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-                                {q.keyPoints.map((kp, kIdx) => (
-                                  <li key={kIdx}>{kp}</li>
-                                ))}
-                              </ul>
+                              </div>
                             )}
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </>
+                          </>
+                        );
+                      })()}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Step Navigation */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={quizStepIndex === 0}
+                    onClick={() => setQuizStepIndex((idx) => Math.max(0, idx - 1))}
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+
+                  <div className="flex items-center gap-1.5">
+                    {quizSteps.map((step, idx) => {
+                      const isDone =
+                        step.kind === 'mcq'
+                          ? selectedAnswers[step.item.id] !== undefined
+                          : Boolean(revealedShortIds[step.item.id]);
+                      return (
+                        <button
+                          key={step.item.id}
+                          type="button"
+                          aria-label={`Jump to question ${idx + 1}`}
+                          onClick={() => setQuizStepIndex(idx)}
+                          className={cn(
+                            'h-2.5 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                            idx === quizStepIndex
+                              ? 'w-6 bg-primary'
+                              : isDone
+                                ? 'w-2.5 bg-success'
+                                : 'w-2.5 bg-muted-foreground/30 hover:bg-muted-foreground/50',
+                          )}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {quizStepIndex < quizSteps.length - 1 ? (
+                    <Button
+                      type="button"
+                      variant="gradient"
+                      onClick={() =>
+                        setQuizStepIndex((idx) => Math.min(quizSteps.length - 1, idx + 1))
+                      }
+                    >
+                      Next
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="gradient"
+                      onClick={() => setQuizSummaryOpen(true)}
+                    >
+                      Finish &amp; View Score
+                      <CheckCircle2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </div>

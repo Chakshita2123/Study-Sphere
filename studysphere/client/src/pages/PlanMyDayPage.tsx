@@ -11,6 +11,7 @@ import {
   Clock,
   Coffee,
   Flame,
+  HelpCircle,
   History,
   Info,
   Loader2,
@@ -862,6 +863,19 @@ export function PlanMyDayPage() {
                           </div>
 
                           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            {!isDone && !isBreak && block.taskRef === 'revision' && (
+                              <Link
+                                to={`/assistant?tab=quiz${
+                                  block.subjectId ? `&subjectId=${block.subjectId}` : ''
+                                }&topic=${encodeURIComponent(block.title)}`}
+                              >
+                                <Button size="sm" variant="outline">
+                                  <HelpCircle className="h-3.5 w-3.5" />
+                                  Quiz me
+                                </Button>
+                              </Link>
+                            )}
+
                             {!isDone && (
                               <Button
                                 size="sm"

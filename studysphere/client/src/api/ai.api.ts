@@ -8,20 +8,20 @@ import { apiRequest } from './client';
 export interface AiExplainPayload {
   subjectId?: string;
   topic: string;
-  level: 'beginner' | 'intermediate' | 'exam_prep';
+  level: 'simple' | 'detailed';
 }
 
 export interface AiSummarizePayload {
   subjectId?: string;
   text: string;
-  format: 'bullets' | 'cornell' | 'quick_revision';
+  style: 'short' | 'bullets' | 'exam-notes';
 }
 
 export interface AiQuizPayload {
-  subjectId: string;
+  subjectId?: string;
   topic?: string;
-  mcqCount: number;
-  shortAnswerCount: number;
+  count: number;
+  difficulty: 'easy' | 'medium' | 'hard';
 }
 
 export function explainTopicApi(payload: AiExplainPayload): Promise<AiExplainResult> {
