@@ -1,160 +1,225 @@
 # StudySphere
 
-> **One Campus. One Dashboard. One Smarter Student Life.**
+**One Campus. One Dashboard. One Smarter Student Life.**
 
-StudySphere is an AI-powered academic productivity platform built for college students to manage attendance targets, assignments, weekly timetables, upcoming exams, focused study sessions, and daily AI-assisted study planning from one unified workspace.
+StudySphere is a full-stack academic command center built for university students. Instead of scattering attendance spreadsheets, assignment deadlines, class timetables, exam dates, and AI study tools across five disconnected apps, StudySphere unifies them into a single workspace—and uses a **hybrid deterministic + Gemini AI scheduler ("Plan My Day")** to decide *what* you should study right now and *why*.
+
+---
+
+## Problem Statement
+
+College students rarely fail from a lack of study apps—they struggle with **fragmented priority decisions**:
+- Attendance portals only show raw percentages, not *"how many classes can I safely skip?"* or *"how many consecutive classes must I attend to recover 75%?"*
+- To-do lists treat an overdue lab and a low-priority reading equally, ignoring upcoming exam weightage or how tired you feel today.
+- Pure LLM planners hallucinate fake tasks, double-book over lectures, or schedule blocks in the past.
+
+StudySphere solves this by linking **Attendance, Assignments, Timetable, Exams, Productivity, and AI Study Tools** together behind a deterministic scheduling core.
 
 ---
 
 ## Key Features
 
-- **Dashboard Overview**: Live attendance summary, upcoming & overdue deadlines, today's classes in your local timezone, today's study plan with inline completion, and a 7-day Recharts study-hours bar chart.
-- **Plan My Day (Hybrid Deterministic + Gemini Engine)**:
-  1. **Deterministic Scoring Engine** ranks pending assignments, upcoming exams, and catch-up work using deadline proximity, assignment priority, exam proximity & weightage, subject difficulty, and low-attendance urgency.
-  2. **Time-Block Packer** packs top tasks into focused 25–60 min study blocks with 10-min recharge breaks within your available hours.
-  3. **Gemini Refinement Layer** (server-only via `@google/genai`) explains why each block was chosen and adjusts phrasing/ordering based on your free-text note (e.g., *"I'm tired today"*), validated against strict Zod JSON schemas with automatic deterministic fallback.
-  4. **Adaptive Re-planning & Tracking**: Mark any block as **Missed** to regenerate the rest of the day, or mark it **Done** to automatically log the minutes into the Productivity Tracker.
-- **Subjects & Attendance Manager**: Configurable attendance target per subject (default `75%`), exact **"classes you can still miss"** and **"classes you must attend"** calculator, quick-mark buttons, and paginated attendance logs.
-- **Assignment Manager**: Full CRUD with `estimatedHours`, priority, status, search, filters (subject, status, priority, overdue-only), sorting, pagination, and overdue highlighting.
-- **Timetable, Exams & Study Targets**: Weekly Mon–Sun class timetable with "Today" highlight, separate `Exam` tracking (`quiz`, `midsem`, `endsem`, weightage), and weekly study-hour targets.
-- **Productivity Tracker & Analytics**: Manual session logging, study streak tracking, 7/14/30-day Recharts daily and per-subject analytics, and unified history of manual + Plan My Day sessions.
-- **AI Study Assistant**: Topic explainer (Beginner / Intermediate / Exam Prep), lecture-note summarizer, and interactive MCQ + Short-Answer practice quiz generator.
-- **Notes Library**: Upload PDFs (10 MB limit, MIME + `%PDF-` magic-bytes verified), attach tags, search by title/tag/subject, and securely preview/download PDFs.
-
----
-
-## Tech Stack
-
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui-style primitives, React Router, TanStack Query, React Hook Form + Zod, Recharts, Lucide Icons
-- **Backend**: Node.js, Express, TypeScript, Zod, Helmet, CORS, `express-rate-limit`
-- **Database**: MongoDB Atlas with Mongoose
-- **Auth**: JWT access tokens + `bcryptjs` password hashing, protected routes on client & server
-- **AI**: Google Gemini API (`@google/genai`) called exclusively from the backend
-- **Testing**: Vitest (unit tests for timezone helpers, attendance calculator, and planner scorer/packer)
-
----
-
-## Monorepo Structure
-
-```text
-studysphere/
-├── shared/                # Shared TypeScript domain & API response types (@shared/*)
-├── server/                # Express + Mongoose + Gemini API + Vitest tests + seed script
-│   ├── src/
-│   │   ├── config/        # Zod env validation, MongoDB connection, Gemini client
-│   │   ├── controllers/   # Thin HTTP request/response handlers
-│   │   ├── middlewares/   # Auth, Zod validation, rate limiting, centralized errors
-│   │   ├── models/        # Mongoose schemas with indexes & timestamps
-│   │   ├── routes/        # /api/v1/* Express routers
-│   │   ├── services/      # Business logic & hybrid Plan My Day engine
-│   │   ├── utils/         # ApiError, response envelope, timezone & attendance math
-│   │   ├── validators/    # Zod input & Gemini output schemas
-│   │   ├── scripts/       # `npm run seed` demo data generator
-│   │   └── __tests__/     # Vitest unit tests
-│   └── .env.example
-└── client/                # React + Vite + Tailwind + Recharts frontend
-    ├── src/
-    │   ├── api/           # Typed fetch wrapper & endpoint modules
-    │   ├── components/    # Reusable UI primitives, AppShell, feature dialogs
-    │   ├── context/       # AuthContext & ThemeContext (dark mode toggle)
-    │   ├── lib/           # Navigation config & class utilities
-    │   └── pages/         # Route pages
-    └── .env.example
-```
-
----
-
-## Environment Variables
-
-### `server/.env` (copy from `server/.env.example`)
-
-| Variable | Description | Example |
-| :--- | :--- | :--- |
-| `PORT` | Backend HTTP port | `5000` |
-| `NODE_ENV` | Runtime environment | `development` |
-| `MONGODB_URI` | MongoDB Atlas connection string | `mongodb+srv://...` |
-| `JWT_SECRET` | Random secret (min 16 chars) for signing JWTs | `<64-char-hex>` |
-| `JWT_EXPIRES_IN` | JWT expiration duration | `7d` |
-| `GEMINI_API_KEY` | Google AI Studio API key (server-only) | `AIza...` |
-| `GEMINI_MODEL` | Gemini model identifier | `gemini-2.5-flash` |
-| `CLIENT_URL` | Frontend origin allowed by CORS | `http://localhost:5173` |
-| `DEFAULT_TIMEZONE` | Default IANA timezone for dates/deadlines | `Asia/Kolkata` |
-
-### `client/.env` (copy from `client/.env.example`)
-
-| Variable | Description | Example |
-| :--- | :--- | :--- |
-| `VITE_API_BASE_URL` | Backend API base URL | `http://localhost:5000/api/v1` |
-
----
-
-## Local Setup & Running
-
-### 1. Install Dependencies
-```bash
-cd server && npm install
-cd ../client && npm install
-```
-
-### 2. Configure `.env` Files
-```bash
-cp server/.env.example server/.env
-cp client/.env.example client/.env
-```
-Fill in `MONGODB_URI`, `JWT_SECRET`, and `GEMINI_API_KEY` in `server/.env`.
-
-### 3. Seed Demo Account & Data
-Creates `demo@studysphere.app` / `Demo@1234` with 5 subjects, attendance history, assignments, upcoming exams, weekly timetable, study sessions, and today's starter study plan:
-```bash
-cd server
-npm run seed
-```
-
-### 4. Run Tests & Typechecks
-```bash
-cd server
-npm run typecheck
-npm test
-
-cd ../client
-npm run typecheck
-npm run build
-```
-
-### 5. Start Development Servers
-```bash
-# Terminal 1
-cd server && npm run dev
-
-# Terminal 2
-cd client && npm run dev
-```
-Open `http://localhost:5173` and click **Fill demo** on the Sign In page (`demo@studysphere.app` / `Demo@1234`).
-
----
-
-## API Overview (`/api/v1`)
-
-- `GET /health` — Server & MongoDB readiness
-- `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/profile`
-- `GET /dashboard` — Aggregated overview payload
-- `GET|POST /subjects`, `PATCH|DELETE /subjects/:id`
-- `GET /attendance/summary`, `GET|POST /attendance`, `PATCH|DELETE /attendance/:id`
-- `GET|POST /assignments`, `PATCH|DELETE /assignments/:id`
-- `GET|POST /timetable`, `PATCH|DELETE /timetable/:id`
-- `GET|POST /exams`, `PATCH|DELETE /exams/:id`
-- `GET /plans/today`, `GET /plans`, `POST /plans/generate`, `POST /plans/:id/replan`, `PATCH /plans/:id/blocks/:blockId`
-- `GET /sessions/analytics`, `GET|POST /sessions`, `DELETE /sessions/:id`
-- `POST /ai/explain`, `POST /ai/summarize`, `POST /ai/quiz`
-- `GET|POST /notes`, `GET /notes/:id/download`, `DELETE /notes/:id`
+- **Today Dashboard**: Live greeting, Top 3 Priorities Today, color-coded Subject Attendance Orbit rings, Weekly Study Hours bar chart, upcoming deadlines, today's classes, and exam countdowns.
+- **Attendance Guardrails**: Per-subject attendance targets with exact *"Can miss X"* and *"Must attend next Y"* recovery math, quick-mark buttons, and an interactive calendar history.
+- **Assignments & Kanban Board**: List and Board views, search/subject/priority/overdue filters, optimistic completion toggles, and a side-sheet editor.
+- **Timetable & Exams**: Monday–Saturday lecture/lab grid with overlap detection, exam countdowns with weightage, and weekly study-hour targets per subject.
+- **Plan My Day (Signature Hybrid Feature)**: Deterministic multi-factor scoring + timetable-aware time-block packing paired with a strict-JSON Gemini refinement layer and instant fallback.
+- **Productivity Tracker**: Weekly study hours bar chart, per-subject donut distribution, daily & weekly target rings, active study streak counter, best day metric, manual session side sheet, and automatic logging from completed Plan My Day blocks.
+- **AI Study Assistant**: Concept Explainer (`simple` / `detailed`), Notes Summariser (`short` / `bullets` / `exam-notes`), and an interactive one-question-at-a-time Quiz Mode with instant feedback, answer reveal, retry, and deep links from subjects and revision blocks.
 
 ---
 
 ## Screenshots
 
-> *Add screenshots after running `npm run seed` and starting the app:*
-> - **Dashboard**: `docs/screenshots/dashboard.png`
-> - **Plan My Day (Hybrid AI Scheduler)**: `docs/screenshots/plan-my-day.png`
-> - **Attendance & Safe-Bunk Calculator**: `docs/screenshots/attendance.png`
-> - **Productivity Analytics (Recharts)**: `docs/screenshots/productivity.png`
-> - **AI Study Assistant & Practice Quiz**: `docs/screenshots/ai-assistant.png`
+> Place screenshots in `docs/screenshots/` using the filenames below before submission.
+
+| View | File |
+| :--- | :--- |
+| Dashboard (Light — Warm Paper) | `![Dashboard Light](docs/screenshots/01-dashboard-light.png)` |
+| Dashboard (Dark — Deep Orbit) | `![Dashboard Dark](docs/screenshots/02-dashboard-dark.png)` |
+| Attendance Guardrails & Rings | `![Attendance](docs/screenshots/03-attendance.png)` |
+| Plan My Day Timeline & "Why this?" | `![Plan My Day](docs/screenshots/04-plan-my-day.png)` |
+| Productivity Analytics & Targets | `![Productivity](docs/screenshots/05-productivity.png)` |
+| AI Assistant Interactive Quiz | `![AI Quiz](docs/screenshots/06-ai-quiz.png)` |
+
+---
+
+## Architecture & Tech Stack
+
+```mermaid
+flowchart LR
+  Client["React 18 + Vite + Tailwind (Orbit UI)\nReact Query · Zod · Recharts"]
+  API["Express REST API (/api/v1)\nHelmet · CORS · Rate Limit · JWT Auth · Zod"]
+  Engine["Deterministic Planner Engine\nScorer (0-100) + Window Packer"]
+  Gemini["Google Gemini API (@google/genai)\nStrict JSON Refiner & Study Assistant"]
+  DB["MongoDB Atlas + Mongoose\nIndexed Per-User Collections"]
+
+  Client -->|HTTPS + Bearer JWT| API
+  API --> DB
+  API --> Engine
+  Engine -->|Structured Blocks + Breakdown| Gemini
+  Gemini -->|Zod-Validated Rationales & Swaps| API
+  API -->|Explain / Summarize / Quiz| Gemini
+```
+
+### Tech Stack
+- **Frontend**: React 18, TypeScript, Vite 6, Tailwind CSS (Orbit design system), TanStack React Query, React Hook Form + Zod, Recharts, Lucide Icons
+- **Backend**: Node.js, Express, TypeScript, Mongoose (MongoDB), Zod, `bcryptjs`, `jsonwebtoken`, `helmet`, `express-rate-limit`
+- **AI**: Google Gemini SDK (`@google/genai`) configured server-side via `GEMINI_MODEL`
+- **Testing**: Vitest (`server/src/__tests__/`)
+- **Shared Contracts**: `shared/types/` consumed by both client and server
+
+---
+
+## How Plan My Day Works
+
+Plan My Day uses a **two-stage hybrid architecture** so AI improves clarity and pacing without ever hallucinating tasks or breaking schedule constraints:
+
+### Stage 1: Deterministic Candidate Builder & Scoring Engine (`0–100`)
+Candidate tasks are built from pending/in-progress assignments (tasks `> 2h` are split into `<= 90 min` chunks) and exam revision blocks for subjects with upcoming exams (sized from `weeklyStudyTargetHours`, defaulting to `60 min`). Each candidate is scored from `0–100` using configurable weights in `SCORING_WEIGHTS`:
+
+| Factor | Weight | How It Is Computed |
+| :--- | :---: | :--- |
+| **Deadline Urgency** | **35** | Overdue = max (`1.0`), due today = `0.95`, due tomorrow = `0.85`, monotonic decay over 14 days |
+| **Exam Proximity & Weight** | **25** | Closer exam date + higher percentage weightage boosts both revision blocks and assignments of that subject |
+| **Priority** | **15** | Assignment priority (`high` / `medium` / `low`) or exam type (`endsem` / `midsem` / `quiz`) |
+| **Subject Difficulty** | **10** | Scaled from `Subject.difficulty` (`1–5`) |
+| **Attendance Risk** | **10** | Subjects currently below their attendance target receive an automatic urgency boost |
+| **Remaining Effort** | **5** | Small tie-breaker boost for larger remaining workloads |
+
+### Stage 2: Constraint-Safe Time-Window Scheduler
+- Computes free windows in `Asia/Kolkata` between the current rounded 15-minute slot (never in the past) and `PLANNER_END_OF_DAY` (default `23:00`), subtracting today's timetable lectures and labs.
+- Packs blocks (`25–90 min`) with a **10-minute recharge break** after `60+` minutes of continuous study, strictly honoring `availableHours`.
+- Adapts to **Mood**:
+  - `energetic`: up to `90 min` blocks, harder subjects prioritized first
+  - `normal`: balanced `60 min` blocks in pure score order
+  - `tired`: capped at `45 min` sprints, lighter subjects first
+- Overflow tasks appear in **Unscheduled Tasks** with an explicit reason.
+
+### Stage 3: Gemini Refinement Layer + Deterministic Fallback
+- Sends only anonymized academic context (subject names, task titles, score breakdowns, mood, sanitized note) to Gemini with a 9-second timeout.
+- Expects **strict JSON** containing a 1-sentence summary, per-block `"Why this?"` rationales referencing the score breakdown, and optional `swap` / `shorten` adjustments referencing existing `blockId`s only.
+- Every adjustment is validated with Zod and re-checked against free windows and `availableHours`. Invalid or constraint-breaking suggestions are ignored.
+- On timeout, invalid key, or malformed JSON, StudySphere falls back automatically to deterministic template rationales with `aiStatus: "fallback"` and displays a clear banner in the UI.
+
+---
+
+## Setup Instructions
+
+### Prerequisites
+- Node.js `>= 20` and npm `>= 10`
+- MongoDB Atlas URI (or local MongoDB instance)
+- Google Gemini API key (optional—Plan My Day falls back gracefully without it)
+
+### 1. Environment Variables
+Copy the example files and fill in your values:
+```powershell
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+```
+
+**`server/.env`**
+| Variable | Description | Default / Example |
+| :--- | :--- | :--- |
+| `PORT` | API server port | `5000` |
+| `NODE_ENV` | `development` \| `production` \| `test` | `development` |
+| `MONGODB_URI` | MongoDB connection string | `mongodb+srv://...` |
+| `JWT_SECRET` | Random secret (`>= 16` chars) | 64-char hex string |
+| `JWT_EXPIRES_IN` | JWT lifetime | `7d` |
+| `GEMINI_API_KEY` | Google Gemini API key (server-side only) | `AIza...` |
+| `GEMINI_MODEL` | Gemini model ID | `gemini-2.5-flash` |
+| `CLIENT_URL` | Allowed CORS origin | `http://localhost:5173` |
+| `DEFAULT_TIMEZONE` | Default IANA timezone | `Asia/Kolkata` |
+| `PLANNER_END_OF_DAY` | Scheduler end-of-day cutoff (`HH:mm`) | `23:00` |
+| `SERVE_CLIENT` | Serve `client/dist` (`auto` \| `true` \| `false`) | `auto` |
+
+### 2. Install, Seed, Run & Test
+From `studysphere/`:
+```powershell
+# Install dependencies for server and client
+npm run install:all
+
+# Seed the idempotent Chitkara demo account
+npm run seed
+
+# Run both backend (port 5000) and frontend (port 5173)
+npm run dev
+
+# Run backend unit tests and full typechecks
+npm test
+npm run typecheck
+```
+
+### 3. Production Build & Deployment (Embarko)
+StudySphere supports both **single-service deployment** (Express serving `client/dist`) and **split frontend/backend deployment**:
+```powershell
+npm run build
+npm start
+```
+- **Health check endpoint**: `GET /api/v1/health` returns `{ status: "ok", database: "connected", defaultTimezone: "Asia/Kolkata" }`.
+- **Embarko Hosting Environment Variables**:
+  - Backend service: set `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `CLIENT_URL=<your-frontend-url>`, `DEFAULT_TIMEZONE=Asia/Kolkata`, `SERVE_CLIENT=auto`.
+  - Frontend (if deployed separately): set `VITE_API_BASE_URL=<your-backend-url>/api/v1`.
+
+---
+
+## API Overview (`/api/v1`)
+
+| Module | Endpoints | Auth & Protection |
+| :--- | :--- | :--- |
+| **Health** | `GET /health` | Public |
+| **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/profile` | Rate-limited auth; JWT required on `/me`, `/profile`, `/logout` |
+| **Dashboard** | `GET /dashboard` | JWT required; scoped to `req.user.id` |
+| **Subjects** | `GET /subjects`, `POST /subjects`, `PATCH /subjects/:id`, `DELETE /subjects/:id` | JWT + Zod |
+| **Attendance** | `GET /attendance/summary`, `GET /attendance`, `POST /attendance`, `PATCH /attendance/:id`, `DELETE /attendance/:id` | JWT + Zod |
+| **Assignments** | `GET /assignments`, `POST /assignments`, `PATCH /assignments/:id`, `DELETE /assignments/:id` | JWT + Zod |
+| **Timetable & Exams** | `GET /timetable/today`, `GET /timetable`, `POST /timetable`, `PATCH /timetable/:id`, `DELETE /timetable/:id`, `GET/POST/PATCH/DELETE /exams` | JWT + Zod + overlap check |
+| **Plan My Day** | `GET /plans/today`, `GET /plans`, `POST /plans/generate`, `POST /plans/:id/replan`, `PATCH /plans/:id/blocks/:blockId` | JWT + Zod + AI rate limit on generate/replan |
+| **Productivity** | `GET /sessions/analytics`, `GET /sessions`, `POST /sessions`, `DELETE /sessions/:id` | JWT + Zod |
+| **AI Assistant** | `POST /ai/explain`, `POST /ai/summarize`, `POST /ai/quiz` | JWT + Zod + AI rate limit |
+| **Notes (Bonus)** | `GET /notes`, `POST /notes`, `GET /notes/:id/download`, `DELETE /notes/:id` | JWT + PDF magic-byte check |
+
+---
+
+## Folder Structure
+
+```text
+studysphere/
+├── client/                  # React + Vite + Tailwind (Orbit UI)
+│   ├── src/api/             # Typed fetch wrappers & query keys
+│   ├── src/components/      # Orbit UI primitives & layout shell
+│   ├── src/context/         # AuthContext & ThemeContext
+│   └── src/pages/           # Lazy-loaded route pages + 404
+├── server/                  # Express + Mongoose API
+│   ├── src/config/          # Env validation, DB, Gemini client
+│   ├── src/controllers/     # Route handlers
+│   ├── src/middlewares/     # Auth, rate limits, Zod validation, errors
+│   ├── src/models/          # Mongoose schemas & indexes
+│   ├── src/routes/          # Express routers
+│   ├── src/services/        # Planner engine, Gemini layer, business logic
+│   ├── src/scripts/seed.ts  # Idempotent demo seeder
+│   └── src/__tests__/       # Vitest unit suites
+├── shared/                  # Shared TypeScript DTOs & API response types
+├── scripts/dev.mjs          # Cross-platform concurrent dev runner
+├── docs/DEMO_SCRIPT.md      # 3-minute live demo walkthrough
+└── package.json             # Root orchestration scripts
+```
+
+---
+
+## Demo Credentials & 3-Minute Demo Flow
+
+- **Email**: `demo@studysphere.app`
+- **Password**: `Demo@1234`
+- **Profile**: Chakshita · Chitkara University · Semester 5 (`Asia/Kolkata`)
+
+See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the step-by-step 3-minute judge walkthrough covering the Dashboard story, Attendance math sentences, Plan My Day (`tired` mood + `"Why this?"`), Re-planning after a missed block, and the AI Quiz flow.
+
+---
+
+## Future Improvements
+
+- **Notes Library Expansion**: Full-text PDF search and one-click "Summarise this PDF" directly from uploaded notes.
+- **Smart Notifications**: Push/email reminders before safe-bunk thresholds drop or upcoming exam revision windows start.
+- **Calendar Sync**: Two-way Google Calendar / `.ics` export for generated Plan My Day timelines and exam dates.
+- **Mobile Companion**: React Native / PWA offline mode with Pomodoro focus timer sync.
