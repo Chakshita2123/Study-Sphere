@@ -6,6 +6,9 @@ export type TimetableSlotType = 'lecture' | 'lab' | 'tutorial';
 export type ExamType = 'quiz' | 'midsem' | 'endsem';
 export type StudyBlockStatus = 'pending' | 'done' | 'missed';
 export type StudyBlockType = 'study' | 'break';
+export type StudyMood = 'energetic' | 'normal' | 'tired';
+export type PlanAiStatus = 'ok' | 'fallback';
+export type TaskRefType = 'assignment' | 'revision' | 'catchup';
 
 export interface UserProfile {
   id: string;
@@ -102,9 +105,19 @@ export interface TimetableSlotDto {
   updatedAt: string;
 }
 
+export interface ScoreBreakdownDto {
+  deadlineUrgency: number;
+  examProximityWeight: number;
+  priority: number;
+  subjectDifficulty: number;
+  attendanceRisk: number;
+  remainingEffort: number;
+}
+
 export interface StudyBlockDto {
   blockId: string;
   type: StudyBlockType;
+  taskRef?: TaskRefType;
   title: string;
   subjectId?: string;
   assignmentId?: string;
@@ -113,9 +126,21 @@ export interface StudyBlockDto {
   endTime: string;
   durationMinutes: number;
   score: number;
+  scoreBreakdown?: ScoreBreakdownDto;
   reason: string;
   status: StudyBlockStatus;
   sessionId?: string;
+}
+
+export interface UnscheduledTaskDto {
+  title: string;
+  subjectId?: string;
+  taskRef?: TaskRefType;
+  assignmentId?: string;
+  examId?: string;
+  remainingMinutes: number;
+  score: number;
+  reason: string;
 }
 
 export interface StudyPlanDto {
@@ -123,10 +148,13 @@ export interface StudyPlanDto {
   userId: string;
   dateKey: string;
   availableHours: number;
+  mood?: StudyMood;
   userNote?: string;
   summary: string;
+  aiStatus: PlanAiStatus;
   usedFallback: boolean;
   blocks: StudyBlockDto[];
+  unscheduled: UnscheduledTaskDto[];
   createdAt: string;
   updatedAt: string;
 }

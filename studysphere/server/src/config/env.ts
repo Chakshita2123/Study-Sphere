@@ -25,6 +25,10 @@ const envSchema = z.object({
     .string()
     .default('Asia/Kolkata')
     .refine(isValidTimeZone, 'DEFAULT_TIMEZONE must be a valid IANA timezone'),
+  PLANNER_END_OF_DAY: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'PLANNER_END_OF_DAY must be HH:mm')
+    .default('23:00'),
 });
 
 const parsed = envSchema.safeParse(process.env);

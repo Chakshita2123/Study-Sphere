@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -6,9 +6,12 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Coffee,
   Flame,
+  History,
   Info,
   Loader2,
   Moon,
@@ -23,12 +26,13 @@ import {
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
-import type { StudyBlockStatus, StudyPlanDto, SubjectDto } from '@shared/types/domain';
+import type { StudyBlockStatus, StudyMood, StudyPlanDto, SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
 import { dashboardKeys } from '../api/dashboard.api';
 import {
   generatePlanApi,
   getTodayPlanApi,
+  listPlansApi,
   planKeys,
   replanDayApi,
   updatePlanBlockStatusApi,
@@ -48,34 +52,28 @@ import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
 
-type MoodOption = 'energetic' | 'normal' | 'tired';
-
 const MOOD_CHIPS: Array<{
-  id: MoodOption;
+  id: StudyMood;
   label: string;
   hint: string;
-  promptNote: string;
   icon: typeof Zap;
 }> = [
   {
     id: 'energetic',
     label: 'Energetic',
-    hint: 'Tackle high-priority & hard topics first',
-    promptNote: 'Mood: Energetic — prioritize hardest deadlines and deep focus blocks first.',
+    hint: 'Up to 90m blocks · hardest tasks first',
     icon: Zap,
   },
   {
     id: 'normal',
     label: 'Normal',
-    hint: 'Balanced study blocks & breaks',
-    promptNote: 'Mood: Normal — balanced mix of priority tasks and steady breaks.',
+    hint: 'Balanced 60m blocks & steady breaks',
     icon: Sun,
   },
   {
     id: 'tired',
     label: 'Tired',
-    hint: 'Lighter review first, shorter sprints',
-    promptNote: 'Mood: Tired — start with lighter review blocks and gentler pacing.',
+    hint: 'Shorter max 45m blocks · lighter tasks first',
     icon: Moon,
   },
 ];
@@ -118,13 +116,19 @@ export function PlanMyDayPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [mood, setMood] = useState<MoodOption>('normal');
+  const [mood, setMood] = useState<StudyMood>('normal');
   const [replanNote, setReplanNote] = useState('');
   const [expandedReasons, setExpandedReasons] = useState<Record<string, boolean>>({});
   const [loadingStepIdx, setLoadingStepIdx] = useState(0);
+  const [historyPage, setHistoryPage] = useState(1);
+  const hasSyncedInitialPlanRef = useRef(false);
 
   const subjectsQuery = useQuery({ queryKey: subjectKeys.all, queryFn: listSubjectsApi });
   const todayPlanQuery = useQuery({ queryKey: planKeys.today, queryFn: getTodayPlanApi });
+  const planHistoryQuery = useQuery({
+    queryKey: planKeys.history(historyPage),
+    queryFn: () => listPlansApi(historyPage, 5),
+  });
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, SubjectDto>();
@@ -152,28 +156,34 @@ export function PlanMyDayPage() {
     ? Math.min(16, Math.max(0.5, hoursWatch))
     : 4;
 
+  useEffect(() => {
+    const existing = todayPlanQuery.data;
+    if (!existing || hasSyncedInitialPlanRef.current) return;
+    hasSyncedInitialPlanRef.current = true;
+    if (existing.mood) setMood(existing.mood);
+    setValue('availableHours', existing.availableHours);
+  }, [todayPlanQuery.data, setValue]);
+
   const generateMutation = useMutation({
     mutationFn: (values: PlanFormValues) => {
-      const moodChip = MOOD_CHIPS.find((m) => m.id === mood);
       const trimmedNote = values.userNote.trim();
-      const combinedNote = trimmedNote
-        ? `${moodChip?.promptNote ?? ''} Note: ${trimmedNote}`.trim()
-        : moodChip?.promptNote;
-
       return generatePlanApi({
         availableHours: values.availableHours,
-        userNote: combinedNote || undefined,
+        mood,
+        note: trimmedNote || undefined,
         startTime: values.startTime || undefined,
       });
     },
     onSuccess: (plan) => {
       queryClient.setQueryData(planKeys.today, plan);
+      void queryClient.invalidateQueries({ queryKey: planKeys.all });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       setExpandedReasons({});
+      const isFallback = plan.aiStatus === 'fallback' || plan.usedFallback;
       toast({
-        variant: plan.usedFallback ? 'info' : 'success',
+        variant: isFallback ? 'info' : 'success',
         title: "Today's plan ready",
-        description: plan.usedFallback
+        description: isFallback
           ? 'Built locally with deterministic scoring (AI fallback active).'
           : 'Tasks scored and adjusted with AI for your focus state.',
       });
@@ -258,6 +268,7 @@ export function PlanMyDayPage() {
       }
     },
     onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: planKeys.all });
       void queryClient.invalidateQueries({ queryKey: sessionKeys.all });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
     },
@@ -266,14 +277,17 @@ export function PlanMyDayPage() {
   const replanMutation = useMutation({
     mutationFn: (planId: string) =>
       replanDayApi(planId, {
-        userNote: replanNote.trim() || undefined,
+        mood,
+        note: replanNote.trim() || undefined,
       }),
     onSuccess: (plan) => {
       queryClient.setQueryData(planKeys.today, plan);
+      void queryClient.invalidateQueries({ queryKey: planKeys.all });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       setReplanNote('');
+      const isFallback = plan.aiStatus === 'fallback' || plan.usedFallback;
       toast({
-        variant: plan.usedFallback ? 'info' : 'success',
+        variant: isFallback ? 'info' : 'success',
         title: 'Schedule re-planned',
         description: 'Remaining tasks have been packed from the current time.',
       });
@@ -289,6 +303,8 @@ export function PlanMyDayPage() {
 
   const subjects = subjectsQuery.data ?? [];
   const plan = todayPlanQuery.data ?? null;
+  const historyItems = planHistoryQuery.data?.data ?? [];
+  const historyMeta = planHistoryQuery.data?.meta;
 
   const stats = useMemo(() => {
     if (!plan) {
@@ -580,19 +596,27 @@ export function PlanMyDayPage() {
           title="No plan generated for today yet"
           description="Set your available hours and mood above, then click Generate Plan to turn deadlines, exams, and attendance gaps into a realistic timeline."
           action={
-            <Button
-              variant="gradient"
-              disabled={generateMutation.isPending}
-              onClick={() => handleSubmit((v) => generateMutation.mutate(v))()}
-            >
-              <Wand2 className="h-4 w-4" />
-              Generate {clampedHours}h Plan Now
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                variant="gradient"
+                disabled={generateMutation.isPending}
+                onClick={() => handleSubmit((v) => generateMutation.mutate(v))()}
+              >
+                <Wand2 className="h-4 w-4" />
+                Generate {clampedHours}h Plan Now
+              </Button>
+              <Link to="/assignments">
+                <Button variant="outline">Add Assignment</Button>
+              </Link>
+              <Link to="/timetable">
+                <Button variant="outline">Add Exam</Button>
+              </Link>
+            </div>
           }
         />
       ) : (
         <div className="space-y-5">
-          {plan.usedFallback && (
+          {(plan.aiStatus === 'fallback' || plan.usedFallback) && (
             <div
               role="status"
               className="flex items-start gap-3 rounded-card border border-warning/40 bg-warning/10 p-4 text-sm"
@@ -600,12 +624,11 @@ export function PlanMyDayPage() {
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-warning" />
               <div className="space-y-0.5">
                 <p className="font-display font-semibold text-amber-900 dark:text-warning">
-                  Deterministic Plan Shown (AI Adjustment Unavailable)
+                  AI is unavailable, showing a smart schedule built from your deadlines and exams
                 </p>
                 <p className="text-xs leading-relaxed text-amber-800/90 dark:text-muted-foreground">
-                  The AI refinement step timed out or couldn&apos;t be reached, so StudySphere built
-                  this schedule locally using your assignment urgency, exam proximity, and
-                  attendance gaps.
+                  Your deterministic urgency scoring, exam weights, attendance gaps, and timetable
+                  windows were still applied cleanly.
                 </p>
               </div>
             </div>
@@ -691,11 +714,16 @@ export function PlanMyDayPage() {
             <EmptyState
               icon={Info}
               title="No pending tasks to pack right now"
-              description="All assignments are complete or none fit right now. Add an assignment or exam and regenerate your schedule."
+              description="All assignments are complete or none fit into today's free windows. Add an assignment or exam and regenerate your schedule."
               action={
-                <Link to="/assignments">
-                  <Button variant="outline">Review Assignments</Button>
-                </Link>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link to="/assignments">
+                    <Button variant="outline">Add Assignment</Button>
+                  </Link>
+                  <Link to="/timetable">
+                    <Button variant="outline">Add Exam</Button>
+                  </Link>
+                </div>
               }
             />
           ) : (
@@ -894,9 +922,33 @@ export function PlanMyDayPage() {
                         </div>
 
                         {isReasonOpen && block.reason && (
-                          <div className="rounded-control border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
-                            <span className="font-semibold text-primary">AI Rationale: </span>
-                            {block.reason}
+                          <div className="space-y-2 rounded-control border border-primary/20 bg-primary/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
+                            <p>
+                              <span className="font-semibold text-primary">Why this: </span>
+                              {block.reason}
+                            </p>
+                            {block.scoreBreakdown && (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5 text-[11px] tabular-nums">
+                                <Badge variant="secondary">
+                                  Deadline {block.scoreBreakdown.deadlineUrgency}
+                                </Badge>
+                                <Badge variant="secondary">
+                                  Exam {block.scoreBreakdown.examProximityWeight}
+                                </Badge>
+                                <Badge variant="secondary">
+                                  Priority {block.scoreBreakdown.priority}
+                                </Badge>
+                                <Badge variant="secondary">
+                                  Difficulty {block.scoreBreakdown.subjectDifficulty}
+                                </Badge>
+                                <Badge variant="secondary">
+                                  Attendance {block.scoreBreakdown.attendanceRisk}
+                                </Badge>
+                                <Badge variant="secondary">
+                                  Effort {block.scoreBreakdown.remainingEffort}
+                                </Badge>
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -931,8 +983,138 @@ export function PlanMyDayPage() {
               })}
             </div>
           )}
+
+          {(plan.unscheduled?.length ?? 0) > 0 && (
+            <SectionCard
+              title={`Unscheduled Tasks (${plan.unscheduled.length})`}
+              description="Tasks that did not fit into today's available hours or timetable windows."
+            >
+              <div className="space-y-2.5">
+                {plan.unscheduled.map((item, idx) => {
+                  const subj = item.subjectId ? subjectMap.get(item.subjectId) : undefined;
+                  return (
+                    <div
+                      key={`${item.title}-${idx}`}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: subj?.color ?? '#6B7084' }}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-foreground">
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{item.reason}</p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                        <Badge variant="secondary">{item.remainingMinutes} min</Badge>
+                        <Badge variant="outline">Score {item.score}</Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </SectionCard>
+          )}
         </div>
       )}
+
+      {/* Recent Plan History */}
+      <SectionCard
+        title="Plan History"
+        description="Previous daily plans and completion rates."
+        action={<History className="h-4 w-4 text-primary" />}
+      >
+        {planHistoryQuery.isLoading ? (
+          <SkeletonCard lines={3} />
+        ) : planHistoryQuery.isError ? (
+          <ErrorState
+            title="Could not load plan history"
+            description="Unable to fetch your past daily plans right now."
+            onRetry={() => void planHistoryQuery.refetch()}
+          />
+        ) : historyItems.length === 0 ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            No saved plans yet. Generate today&apos;s plan above to start tracking daily adherence.
+          </p>
+        ) : (
+          <>
+            <div className="space-y-2.5">
+              {historyItems.map((item) => {
+                const studyBlocks = item.blocks.filter((b) => b.type === 'study');
+                const doneBlocks = studyBlocks.filter((b) => b.status === 'done');
+                const pct =
+                  studyBlocks.length === 0
+                    ? 0
+                    : Math.round((doneBlocks.length / studyBlocks.length) * 100);
+                const isFallback = item.aiStatus === 'fallback' || item.usedFallback;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                          {item.dateKey}
+                        </span>
+                        <Badge variant={isFallback ? 'warning' : 'secondary'}>
+                          {isFallback ? 'Fallback' : 'AI Refined'}
+                        </Badge>
+                        {item.mood && (
+                          <Badge variant="outline" className="capitalize">
+                            {item.mood}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="line-clamp-1 text-xs text-muted-foreground">{item.summary}</p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2 text-xs font-semibold tabular-nums">
+                      <Badge variant={pct === 100 && studyBlocks.length > 0 ? 'success' : 'secondary'}>
+                        {doneBlocks.length}/{studyBlocks.length} blocks ({pct}%)
+                      </Badge>
+                      <span className="text-muted-foreground">{item.availableHours}h</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {historyMeta && historyMeta.totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                <span className="tabular-nums">
+                  Page {historyMeta.page} of {historyMeta.totalPages} ({historyMeta.total} plans)
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={historyMeta.page <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={historyMeta.page >= historyMeta.totalPages}
+                    onClick={() => setHistoryPage((p) => p + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </SectionCard>
     </div>
   );
 }

@@ -1,15 +1,23 @@
 import mongoose from 'mongoose';
 import type { PaginationMeta } from '@shared/types/api';
 import type { StudyPlanDto } from '@shared/types/domain';
+import { env } from '../config/env';
 import { AssignmentModel } from '../models/Assignment';
 import { ExamModel } from '../models/Exam';
-import { StudyPlanModel, type StudyBlockSubdoc, toStudyPlanDto } from '../models/StudyPlan';
+import {
+  StudyPlanModel,
+  type StudyBlockSubdoc,
+  type UnscheduledTaskSubdoc,
+  toStudyPlanDto,
+} from '../models/StudyPlan';
 import { StudySessionModel } from '../models/StudySession';
 import { SubjectModel } from '../models/Subject';
+import { TimetableModel } from '../models/Timetable';
 import { ApiError } from '../utils/ApiError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import {
   getDateKeyInTimezone,
+  getDayOfWeekInTimezone,
   getMinutesSinceMidnightInTimezone,
 } from '../utils/timezone';
 import type {
@@ -25,6 +33,7 @@ import {
   parseHHmmToMinutes,
   roundUpTo15Minutes,
   type PackedStudyBlock,
+  type UnscheduledStudyTask,
 } from './plannerSchedule.service';
 import { rankStudyTasks } from './plannerScoring.service';
 
@@ -32,6 +41,7 @@ function toSubdocBlocks(blocks: PackedStudyBlock[]): StudyBlockSubdoc[] {
   return blocks.map((b) => ({
     blockId: b.blockId,
     type: b.type,
+    ...(b.taskRef ? { taskRef: b.taskRef } : {}),
     title: b.title,
     ...(b.subjectId ? { subjectId: new mongoose.Types.ObjectId(b.subjectId) } : {}),
     ...(b.assignmentId ? { assignmentId: new mongoose.Types.ObjectId(b.assignmentId) } : {}),
@@ -40,17 +50,33 @@ function toSubdocBlocks(blocks: PackedStudyBlock[]): StudyBlockSubdoc[] {
     endTime: b.endTime,
     durationMinutes: b.durationMinutes,
     score: b.score,
+    ...(b.scoreBreakdown ? { scoreBreakdown: b.scoreBreakdown } : {}),
     reason: b.reason,
     status: b.status,
   }));
 }
 
-async function loadPlannerInputs(userId: string) {
-  const [subjects, attendanceSummary, assignments, exams] = await Promise.all([
+function toUnscheduledSubdocs(tasks: UnscheduledStudyTask[]): UnscheduledTaskSubdoc[] {
+  return tasks.map((t) => ({
+    title: t.title,
+    ...(t.subjectId ? { subjectId: new mongoose.Types.ObjectId(t.subjectId) } : {}),
+    ...(t.taskRef ? { taskRef: t.taskRef } : {}),
+    ...(t.assignmentId ? { assignmentId: new mongoose.Types.ObjectId(t.assignmentId) } : {}),
+    ...(t.examId ? { examId: new mongoose.Types.ObjectId(t.examId) } : {}),
+    remainingMinutes: t.remainingMinutes,
+    score: t.score,
+    reason: t.reason,
+  }));
+}
+
+async function loadPlannerInputs(userId: string, now: Date, timeZone: string) {
+  const todayDow = getDayOfWeekInTimezone(now, timeZone);
+  const [subjects, attendanceSummary, assignments, exams, todayTimetable] = await Promise.all([
     SubjectModel.find({ userId }).lean(),
     getAttendanceSummary(userId),
     AssignmentModel.find({ userId, status: { $ne: 'completed' } }).lean(),
-    ExamModel.find({ userId, date: { $gte: new Date(Date.now() - 86_400_000) } }).lean(),
+    ExamModel.find({ userId, date: { $gte: new Date(now.getTime() - 12 * 3600 * 1000) } }).lean(),
+    TimetableModel.find({ userId, dayOfWeek: todayDow }).sort({ startTime: 1 }).lean(),
   ]);
 
   return {
@@ -77,6 +103,10 @@ async function loadPlannerInputs(userId: string) {
       date: e.date,
       type: e.type,
       weightage: e.weightage,
+    })),
+    classSlots: todayTimetable.map((slot) => ({
+      startTime: slot.startTime,
+      endTime: slot.endTime,
     })),
   };
 }
@@ -116,28 +146,40 @@ export async function generateTodayPlan(
 ): Promise<StudyPlanDto> {
   const now = new Date();
   const dateKey = getDateKeyInTimezone(now, timezone);
-  const plannerData = await loadPlannerInputs(userId);
+  const plannerData = await loadPlannerInputs(userId, now, timezone);
 
   const rankedTasks = rankStudyTasks({
     now,
     timeZone: timezone,
-    ...plannerData,
+    subjects: plannerData.subjects,
+    attendanceSummaries: plannerData.attendanceSummaries,
+    assignments: plannerData.assignments,
+    exams: plannerData.exams,
   });
 
+  const mood = input.mood ?? 'normal';
+  const note = input.note ?? input.userNote;
+  const nowRounded = roundUpTo15Minutes(getMinutesSinceMidnightInTimezone(now, timezone));
   const startMinutes = input.startTime
-    ? parseHHmmToMinutes(input.startTime)
-    : Math.max(9 * 60, roundUpTo15Minutes(getMinutesSinceMidnightInTimezone(now, timezone)));
+    ? Math.max(nowRounded, parseHHmmToMinutes(input.startTime))
+    : Math.max(9 * 60, nowRounded);
+  const endOfDayMinutes = parseHHmmToMinutes(env.PLANNER_END_OF_DAY);
 
-  const packed = packTasksIntoBlocks({
+  const schedule = packTasksIntoBlocks({
     rankedTasks,
     availableHours: input.availableHours,
     startMinutes,
+    endOfDayMinutes,
+    classSlots: plannerData.classSlots,
+    mood,
   });
 
   const refined = await refineStudyPlanWithGemini({
-    blocks: packed,
+    blocks: schedule.blocks,
+    freeWindows: schedule.freeWindows,
     availableHours: input.availableHours,
-    userNote: input.userNote,
+    mood,
+    userNote: note,
   });
 
   const plan = await StudyPlanModel.findOneAndUpdate(
@@ -145,10 +187,13 @@ export async function generateTodayPlan(
     {
       $set: {
         availableHours: input.availableHours,
-        userNote: input.userNote || undefined,
+        mood,
+        userNote: note || undefined,
         summary: refined.summary,
+        aiStatus: refined.aiStatus,
         usedFallback: refined.usedFallback,
         blocks: toSubdocBlocks(refined.blocks),
+        unscheduled: toUnscheduledSubdocs(schedule.unscheduled),
       },
     },
     { upsert: true, new: true, runValidators: true },
@@ -169,55 +214,102 @@ export async function replanRestOfDay(
   }
 
   const now = new Date();
-  const preservedBlocks = plan.blocks.filter(
-    (b) => b.status === 'done' || b.status === 'missed',
-  );
+  const todayKey = getDateKeyInTimezone(now, timezone);
+  if (plan.dateKey !== todayKey) {
+    throw ApiError.badRequest("Only today's plan can be re-planned", 'PLAN_NOT_TODAY');
+  }
 
-  const excludedAssignmentIds = new Set<string>();
-  const excludedExamIds = new Set<string>();
-  for (const block of plan.blocks) {
-    if (block.status === 'done') {
-      if (block.assignmentId) excludedAssignmentIds.add(block.assignmentId.toString());
-      if (block.examId) excludedExamIds.add(block.examId.toString());
+  // Keep only completed ("done") blocks; missed & pending blocks are re-scored and re-packed
+  const preservedBlocks = plan.blocks.filter((b) => b.status === 'done');
+
+  const doneMinutesByAssignment = new Map<string, number>();
+  const doneMinutesByExam = new Map<string, number>();
+  let doneStudyMinutes = 0;
+
+  for (const block of preservedBlocks) {
+    if (block.type !== 'study') continue;
+    doneStudyMinutes += block.durationMinutes;
+    if (block.assignmentId) {
+      const aid = block.assignmentId.toString();
+      doneMinutesByAssignment.set(aid, (doneMinutesByAssignment.get(aid) ?? 0) + block.durationMinutes);
+    }
+    if (block.examId) {
+      const eid = block.examId.toString();
+      doneMinutesByExam.set(eid, (doneMinutesByExam.get(eid) ?? 0) + block.durationMinutes);
     }
   }
 
-  const uncompletedMinutes = plan.blocks
-    .filter((b) => b.status !== 'done')
+  const uncompletedStudyMinutes = plan.blocks
+    .filter((b) => b.type === 'study' && b.status !== 'done')
     .reduce((sum, b) => sum + b.durationMinutes, 0);
 
+  const remainingBudgetMinutes = Math.max(
+    uncompletedStudyMinutes,
+    Math.max(0, Math.round(plan.availableHours * 60) - doneStudyMinutes),
+  );
   const remainingHours =
     input.availableHours ??
-    Math.min(16, Math.max(0.5, Math.round((uncompletedMinutes / 60) * 2) / 2));
+    Math.min(16, Math.max(0.5, Math.round((remainingBudgetMinutes / 60) * 2) / 2));
 
-  const plannerData = await loadPlannerInputs(userId);
+  const plannerData = await loadPlannerInputs(userId, now, timezone);
+  const adjustedAssignments = plannerData.assignments.flatMap((assignment) => {
+    const doneMins = doneMinutesByAssignment.get(assignment.id) ?? 0;
+    const remainingMins = Math.round(assignment.estimatedHours * 60) - doneMins;
+    if (remainingMins < 25) {
+      return [];
+    }
+    return [
+      {
+        ...assignment,
+        estimatedHours: Math.max(0.5, Math.round((remainingMins / 60) * 100) / 100),
+      },
+    ];
+  });
+
   const rankedTasks = rankStudyTasks({
     now,
     timeZone: timezone,
-    ...plannerData,
-    excludeAssignmentIds: excludedAssignmentIds,
-    excludeExamIds: excludedExamIds,
+    subjects: plannerData.subjects,
+    attendanceSummaries: plannerData.attendanceSummaries,
+    assignments: adjustedAssignments,
+    exams: plannerData.exams,
+    doneMinutesByExamId: doneMinutesByExam,
   });
 
+  const mood = input.mood ?? plan.mood ?? 'normal';
+  const effectiveNote = input.note ?? input.userNote ?? plan.userNote;
   const startMinutes = roundUpTo15Minutes(getMinutesSinceMidnightInTimezone(now, timezone));
-  const packed = packTasksIntoBlocks({
+  const endOfDayMinutes = parseHHmmToMinutes(env.PLANNER_END_OF_DAY);
+  const busySlots = [
+    ...plannerData.classSlots,
+    ...preservedBlocks.map((b) => ({ startTime: b.startTime, endTime: b.endTime })),
+  ];
+
+  const schedule = packTasksIntoBlocks({
     rankedTasks,
     availableHours: remainingHours,
     startMinutes,
+    endOfDayMinutes,
+    classSlots: busySlots,
+    mood,
     blockIdPrefix: `rp_${Date.now().toString(36)}`,
   });
 
-  const effectiveNote = input.userNote ?? plan.userNote;
   const refined = await refineStudyPlanWithGemini({
-    blocks: packed,
+    blocks: schedule.blocks,
+    freeWindows: schedule.freeWindows,
     availableHours: remainingHours,
+    mood,
     userNote: effectiveNote,
   });
 
+  plan.mood = mood;
   plan.userNote = effectiveNote || undefined;
   plan.summary = `Re-planned remaining day: ${refined.summary}`;
+  plan.aiStatus = refined.aiStatus;
   plan.usedFallback = refined.usedFallback;
   plan.blocks = [...preservedBlocks, ...toSubdocBlocks(refined.blocks)];
+  plan.unscheduled = toUnscheduledSubdocs(schedule.unscheduled);
   await plan.save();
 
   return toStudyPlanDto(plan);

@@ -1,15 +1,19 @@
 import type { PaginationMeta } from '@shared/types/api';
-import type { StudyBlockStatus, StudyPlanDto } from '@shared/types/domain';
+import type { StudyBlockStatus, StudyMood, StudyPlanDto } from '@shared/types/domain';
 import { apiRequest, apiRequestWithMeta } from './client';
 
 export interface GeneratePlanPayload {
   availableHours: number;
+  mood?: StudyMood;
+  note?: string;
   userNote?: string;
   startTime?: string;
 }
 
 export interface ReplanPayload {
   availableHours?: number;
+  mood?: StudyMood;
+  note?: string;
   userNote?: string;
 }
 

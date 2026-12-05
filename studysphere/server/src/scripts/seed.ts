@@ -318,7 +318,7 @@ async function seed(): Promise<void> {
     })),
   });
 
-  const packedBlocks = packTasksIntoBlocks({
+  const packed = packTasksIntoBlocks({
     rankedTasks: ranked,
     availableHours: 4,
     startMinutes: 15 * 60,
@@ -328,11 +328,14 @@ async function seed(): Promise<void> {
     userId,
     dateKey: todayKey,
     availableHours: 4,
+    mood: 'normal',
     userNote: 'Focus on urgent CS301 lab & upcoming quiz',
     summary:
       'Prioritized CS301 Deadlock Lab & Quiz prep alongside overdue HS301 report, balancing low attendance recovery with short recharge breaks.',
+    aiStatus: 'ok',
     usedFallback: false,
-    blocks: packedBlocks,
+    blocks: packed.blocks,
+    unscheduled: packed.unscheduled,
   });
 
   console.log(`Seeded StudySphere demo data for ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);

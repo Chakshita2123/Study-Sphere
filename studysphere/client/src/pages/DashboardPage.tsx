@@ -245,7 +245,9 @@ export function DashboardPage() {
               <Link to="/plan">
                 <Button variant="gradient" size="lg">
                   <Wand2 className="h-4 w-4" />
-                  Plan My Day
+                  {data.todayPlan
+                    ? `View Today's Plan (${planDoneCount}/${planStudyBlocks.length})`
+                    : 'Plan My Day'}
                 </Button>
               </Link>
               <Link to="/attendance">
