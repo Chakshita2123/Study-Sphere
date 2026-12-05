@@ -20,6 +20,11 @@ export interface LoginPayload {
   password: string;
 }
 
+export interface GoogleAuthPayload {
+  idToken: string;
+  timezone?: string;
+}
+
 export interface UpdateProfilePayload {
   name?: string;
   college?: string;
@@ -38,6 +43,13 @@ export function registerApi(payload: RegisterPayload): Promise<AuthPayload> {
 
 export function loginApi(payload: LoginPayload): Promise<AuthPayload> {
   return apiRequest<AuthPayload>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function googleAuthApi(payload: GoogleAuthPayload): Promise<AuthPayload> {
+  return apiRequest<AuthPayload>('/auth/google', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

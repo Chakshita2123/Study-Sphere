@@ -117,7 +117,7 @@ export function AttendancePage() {
       }),
   });
 
-  const subjects = subjectsQuery.data ?? [];
+  const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, SubjectDto>();
@@ -323,13 +323,13 @@ export function AttendancePage() {
           title="Today's Scheduled Classes"
           description="One-tap present for classes on your timetable today."
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {todayTimetableQuery.data?.map((slot) => {
               const subj = subjectMap.get(slot.subjectId);
               return (
                 <div
                   key={slot.id}
-                  className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3"
+                  className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5 sm:p-4"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
@@ -370,7 +370,7 @@ export function AttendancePage() {
 
       {/* Subject Cards Grid */}
       {subjectsQuery.isLoading || summaryQuery.isLoading ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <SkeletonCard lines={3} />
           <SkeletonCard lines={3} />
           <SkeletonCard lines={3} />
@@ -403,7 +403,7 @@ export function AttendancePage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {(summary?.subjects ?? []).map((item) => {
             const subject = subjectMap.get(item.subjectId);
             const ringTone = getAttendanceRingTone(item);
@@ -412,10 +412,10 @@ export function AttendancePage() {
             return (
               <Card
                 key={item.subjectId}
-                className="flex flex-col overflow-hidden hover:shadow-orbit-md"
+                className="flex h-full flex-col overflow-hidden hover:shadow-orbit-md"
               >
                 <div className="h-1.5 w-full" style={{ backgroundColor: item.color }} />
-                <CardHeader className="pb-4">
+                <CardHeader>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -609,7 +609,7 @@ export function AttendancePage() {
             <div className="flex flex-wrap gap-2">
               <Select
                 aria-label="Filter by subject"
-                className="w-40 sm:w-48"
+                className="h-9 w-full sm:w-44"
                 value={filterSubjectId}
                 onChange={(e) => {
                   setFilterSubjectId(e.target.value);
@@ -625,7 +625,7 @@ export function AttendancePage() {
               </Select>
               <Select
                 aria-label="Filter by status"
-                className="w-32 sm:w-36"
+                className="h-9 w-full sm:w-36"
                 value={filterStatus}
                 onChange={(e) => {
                   setFilterStatus(e.target.value as AttendanceStatus | '');

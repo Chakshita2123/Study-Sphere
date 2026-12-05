@@ -2,11 +2,16 @@ import mongoose, { type Document, Schema } from 'mongoose';
 import type { UserProfile } from '@shared/types/domain';
 import { env, isValidTimeZone } from '../config/env';
 
+export type UserAuthProvider = 'local' | 'google' | 'both';
+
 export interface UserDocument extends Document {
   _id: mongoose.Types.ObjectId;
   name: string;
   email: string;
-  passwordHash: string;
+  passwordHash?: string;
+  googleId?: string;
+  avatarUrl?: string;
+  authProvider?: UserAuthProvider;
   college: string;
   semester: string;
   timezone: string;
@@ -34,8 +39,24 @@ const userSchema = new Schema<UserDocument>(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: false,
       select: false,
+    },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google', 'both'],
+      default: 'local',
     },
     college: {
       type: String,
@@ -78,6 +99,8 @@ const userSchema = new Schema<UserDocument>(
 export const UserModel = mongoose.model<UserDocument>('User', userSchema);
 
 export function toUserProfile(doc: UserDocument): UserProfile {
+  const authProvider: UserAuthProvider =
+    doc.authProvider ?? (doc.googleId ? 'google' : 'local');
   return {
     id: doc._id.toString(),
     name: doc.name,
@@ -87,6 +110,8 @@ export function toUserProfile(doc: UserDocument): UserProfile {
     timezone: doc.timezone,
     defaultAttendanceTarget: doc.defaultAttendanceTarget,
     dailyStudyTargetHours: doc.dailyStudyTargetHours,
+    ...(doc.avatarUrl ? { avatarUrl: doc.avatarUrl } : {}),
+    authProvider,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

@@ -36,11 +36,13 @@ export function BottomNav() {
     <>
       {moreOpen && (
         <div
-          className="fixed inset-0 z-40 bg-foreground/35 backdrop-blur-sm md:hidden dark:bg-black/60"
+          className="fixed inset-0 z-40 bg-foreground/25 backdrop-blur-sm md:hidden dark:bg-black/55"
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="fixed inset-x-0 bottom-16 z-50 rounded-t-card border-t bg-card p-4 shadow-orbit-md"
+            role="dialog"
+            aria-label="More modules"
+            className="glass fixed inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-50 rounded-[22px] p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -48,7 +50,7 @@ export function BottomNav() {
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
-                className="rounded-sm p-1 text-muted-foreground hover:bg-muted"
+                className="rounded-sm p-1 text-foreground/70 transition-colors hover:bg-[var(--glass-hover-bg)] hover:text-foreground dark:text-muted-foreground"
                 aria-label="Close menu"
               >
                 <X className="h-4 w-4" />
@@ -64,15 +66,19 @@ export function BottomNav() {
                     onClick={() => setMoreOpen(false)}
                     className={({ isActive }) =>
                       cn(
-                        'flex items-center gap-2.5 rounded-control border px-3 py-2.5 text-sm font-medium',
+                        'flex items-center gap-2.5 rounded-control border px-3 py-2.5 text-sm font-medium transition-all duration-150 ease-orbit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
                         isActive
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'bg-background text-foreground',
+                          ? 'border-[var(--glass-active-border)] bg-[var(--glass-active-bg)] text-foreground shadow-[var(--glass-active-highlight)]'
+                          : 'border-[var(--glass-border)] bg-[var(--glass-hover-bg)] text-foreground hover:border-primary/30',
                       )
                     }
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    {({ isActive }) => (
+                      <>
+                        <Icon className={cn('h-4 w-4 shrink-0', isActive && 'text-primary')} />
+                        <span className="truncate">{item.label}</span>
+                      </>
+                    )}
                   </NavLink>
                 );
               })}
@@ -82,7 +88,7 @@ export function BottomNav() {
                   setMoreOpen(false);
                   void logout();
                 }}
-                className="col-span-2 flex items-center justify-center gap-2 rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive"
+                className="col-span-2 flex items-center justify-center gap-2 rounded-control border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-red-700 transition-colors hover:bg-destructive/15 dark:text-destructive"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Sign out</span>
@@ -92,17 +98,19 @@ export function BottomNav() {
         </div>
       )}
 
-      {/* Bottom Navigation: Dashboard, Attendance, Floating Plan My Day, Assignments, More */}
+      {/* Floating Glass Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 items-center border-t bg-card/95 backdrop-blur-md md:hidden"
+        className="glass fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 grid h-16 grid-cols-5 items-center rounded-[22px] md:hidden"
       >
         <NavLink
           to="/dashboard"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
-              isActive ? 'text-primary' : 'text-muted-foreground',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors duration-150 sm:text-[11px]',
+              isActive
+                ? 'font-semibold text-primary'
+                : 'text-foreground/75 hover:text-foreground dark:text-muted-foreground',
             )
           }
         >
@@ -114,8 +122,10 @@ export function BottomNav() {
           to="/attendance"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
-              isActive ? 'text-primary' : 'text-muted-foreground',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors duration-150 sm:text-[11px]',
+              isActive
+                ? 'font-semibold text-primary'
+                : 'text-foreground/75 hover:text-foreground dark:text-muted-foreground',
             )
           }
         >
@@ -127,7 +137,7 @@ export function BottomNav() {
           <Link
             to="/plan"
             aria-label="Plan My Day"
-            className="-mt-6 flex h-12 w-12 items-center justify-center rounded-full bg-orbit-gradient text-white shadow-orbit-md ring-4 ring-background transition-transform active:scale-95"
+            className="-mt-6 flex h-12 w-12 items-center justify-center rounded-full bg-orbit-gradient text-white shadow-orbit-md ring-4 ring-background/80 transition-transform active:scale-95"
           >
             <Wand2 className="h-5 w-5" />
           </Link>
@@ -138,8 +148,10 @@ export function BottomNav() {
           to="/assignments"
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
-              isActive ? 'text-primary' : 'text-muted-foreground',
+              'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors duration-150 sm:text-[11px]',
+              isActive
+                ? 'font-semibold text-primary'
+                : 'text-foreground/75 hover:text-foreground dark:text-muted-foreground',
             )
           }
         >
@@ -153,8 +165,10 @@ export function BottomNav() {
           aria-expanded={moreOpen}
           aria-label="More navigation options"
           className={cn(
-            'flex flex-col items-center justify-center gap-1 text-[10px] font-medium sm:text-[11px]',
-            moreOpen ? 'text-primary' : 'text-muted-foreground',
+            'flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors duration-150 sm:text-[11px]',
+            moreOpen
+              ? 'font-semibold text-primary'
+              : 'text-foreground/75 hover:text-foreground dark:text-muted-foreground',
           )}
         >
           <MoreHorizontal className="h-4 w-4" />

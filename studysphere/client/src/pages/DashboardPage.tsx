@@ -218,7 +218,7 @@ export function DashboardPage() {
           className="pointer-events-none absolute -bottom-24 right-20 h-56 w-56 rounded-full border border-teal-brand/15"
         />
 
-        <CardContent className="relative grid grid-cols-1 gap-6 p-6 lg:grid-cols-12 lg:items-center lg:p-8">
+        <CardContent className="relative grid grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-12 lg:items-center lg:gap-6 lg:p-8">
           <div className="space-y-4 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="default" className="gap-1.5">
@@ -260,7 +260,7 @@ export function DashboardPage() {
           </div>
 
           {/* Top 3 Priorities Panel */}
-          <div className="rounded-card border bg-background/80 p-4 backdrop-blur-sm lg:col-span-5">
+          <div className="rounded-card border bg-background/80 p-4 backdrop-blur-sm sm:p-5 lg:col-span-5">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Top 3 Priorities Today
@@ -441,7 +441,7 @@ export function DashboardPage() {
       </SectionCard>
 
       {/* Main Analytics + Today's Plan */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <SectionCard
           title="Weekly Study Hours"
           description={`Total ${data.weeklyTotalHours}h focused over the last 7 days`}
@@ -605,7 +605,7 @@ export function DashboardPage() {
       </div>
 
       {/* Upcoming Deadlines & Today's Timetable */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <SectionCard
           title="Upcoming Deadlines"
           description="Color-coded by urgency across your semester coursework."
@@ -731,7 +731,7 @@ export function DashboardPage() {
                     </div>
 
                     <div className="shrink-0 text-right font-mono text-xs tabular-nums">
-                      <p className="flex items-center gap-1 font-semibold text-foreground">
+                      <p className="flex items-center justify-end gap-1 font-semibold text-foreground">
                         <Clock className="h-3 w-3 text-primary" />
                         {slot.startTime}
                       </p>
@@ -769,7 +769,7 @@ export function DashboardPage() {
             }
           />
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             {data.upcomingExams.map((exam) => {
               const subj = subjectMap.get(exam.subjectId);
               const countdown = getExamCountdown(exam.date, timeZone);
@@ -784,20 +784,20 @@ export function DashboardPage() {
                 <Link
                   key={exam.id}
                   to="/timetable"
-                  className="flex flex-col justify-between gap-3 rounded-control border bg-background/60 p-3.5 transition-all duration-150 hover:border-primary/40 hover:shadow-orbit-sm"
+                  className="flex flex-col justify-between gap-3 rounded-control border bg-background/60 p-4 transition-all duration-150 hover:border-primary/40 hover:shadow-orbit-sm"
                 >
                   <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-muted-foreground">
                         {subj && (
                           <span
                             className="h-2 w-2 shrink-0 rounded-full"
                             style={{ backgroundColor: subj.color }}
                           />
                         )}
-                        {subj?.code ?? 'Course'}
+                        <span className="truncate">{subj?.code ?? 'Course'}</span>
                       </span>
-                      <Badge variant={countdown.variant} className="tabular-nums">
+                      <Badge variant={countdown.variant} className="shrink-0 tabular-nums">
                         {countdown.label}
                       </Badge>
                     </div>

@@ -11,9 +11,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { UserProfile } from '@shared/types/domain';
 import {
   getMeApi,
+  googleAuthApi,
   loginApi,
   logoutApi,
   registerApi,
+  type GoogleAuthPayload,
   type LoginPayload,
   type RegisterPayload,
 } from '../api/auth.api';
@@ -31,6 +33,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   apiUnreachable: boolean;
   login: (payload: LoginPayload) => Promise<UserProfile>;
+  loginWithGoogle: (payload: GoogleAuthPayload) => Promise<UserProfile>;
   register: (payload: RegisterPayload) => Promise<UserProfile>;
   logout: () => Promise<void>;
   setUser: (user: UserProfile) => void;
@@ -94,6 +97,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user;
   }, []);
 
+  const loginWithGoogle = useCallback(async (payload: GoogleAuthPayload) => {
+    const result = await googleAuthApi(payload);
+    setStoredToken(result.token);
+    setUserState(result.user);
+    setApiUnreachable(false);
+    return result.user;
+  }, []);
+
   const register = useCallback(async (payload: RegisterPayload) => {
     const result = await registerApi(payload);
     setStoredToken(result.token);
@@ -125,12 +136,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(user),
       apiUnreachable,
       login,
+      loginWithGoogle,
       register,
       logout,
       setUser,
       refreshUser,
     }),
-    [user, isLoading, apiUnreachable, login, register, logout, setUser, refreshUser],
+    [user, isLoading, apiUnreachable, login, loginWithGoogle, register, logout, setUser, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

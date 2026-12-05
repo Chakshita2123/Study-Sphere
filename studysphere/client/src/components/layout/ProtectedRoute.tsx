@@ -19,9 +19,9 @@ function ApiUnreachableScreen({ onRetry, onSignOut }: { onRetry: () => void; onS
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
       <Card className="w-full max-w-md shadow-orbit-md">
-        <CardContent className="flex flex-col items-center p-8 text-center">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-warning/15 text-amber-700 dark:text-warning">
-            <WifiOff className="h-6 w-6" />
+        <CardContent className="flex flex-col items-center p-6 text-center sm:p-8">
+          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-control bg-warning/15 text-amber-700 dark:text-warning">
+            <WifiOff className="h-5 w-5" />
           </div>
           <h1 className="font-display text-xl font-bold tracking-tight">
             StudySphere server is unreachable

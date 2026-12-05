@@ -94,7 +94,7 @@ export function NotesPage() {
       }),
   });
 
-  const subjects = subjectsQuery.data ?? [];
+  const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
   const subjectMap = useMemo(() => {
     const map = new Map<string, SubjectDto>();
     for (const s of subjects) map.set(s.id, s);
@@ -260,7 +260,7 @@ export function NotesPage() {
 
       {/* Search & Filters */}
       <Card>
-        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3 sm:p-5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
@@ -308,7 +308,7 @@ export function NotesPage() {
             {(searchQuery || filterSubjectId || filterTag) && (
               <Button
                 variant="ghost"
-                size="sm"
+                className="h-10 shrink-0"
                 onClick={() => {
                   setSearchQuery('');
                   setFilterSubjectId('');
@@ -351,9 +351,9 @@ export function NotesPage() {
               return (
                 <Card
                   key={note.id}
-                  className="flex flex-col justify-between hover:shadow-orbit-md"
+                  className="flex h-full flex-col justify-between hover:shadow-orbit-md"
                 >
-                  <CardContent className="flex flex-1 flex-col justify-between space-y-4 p-5">
+                  <CardContent className="flex flex-1 flex-col justify-between space-y-4 p-4 sm:p-5">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         {subj && (

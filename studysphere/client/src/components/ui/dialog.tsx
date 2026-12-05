@@ -48,29 +48,30 @@ export function Dialog({
     >
       <div
         className={cn(
-          'max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-card border bg-card p-6 text-card-foreground shadow-orbit-md transition-transform duration-200 ease-orbit',
+          'max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-card border bg-card p-4 text-card-foreground shadow-orbit-md transition-transform duration-200 ease-orbit sm:p-6',
           className,
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            <h2 id={titleId} className="font-display text-lg font-semibold tracking-tight">
+        <div className="mb-4 sm:mb-5">
+          <div className="flex items-center justify-between gap-4">
+            <h2 id={titleId} className="min-w-0 font-display text-lg font-semibold tracking-tight">
               {title}
             </h2>
-            {description && (
-              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              aria-label="Close dialog"
+              className="shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Close dialog"
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          {description && (
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
+          )}
         </div>
         {children}
       </div>
@@ -114,29 +115,30 @@ export function SideSheet({
     >
       <div
         className={cn(
-          'flex h-full w-full max-w-md flex-col overflow-y-auto border-l bg-card p-6 text-card-foreground shadow-orbit-md transition-transform duration-200 ease-orbit',
+          'flex h-full w-full max-w-md flex-col overflow-y-auto border-l bg-card p-4 text-card-foreground shadow-orbit-md transition-transform duration-200 ease-orbit sm:p-6',
           className,
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-5 flex items-start justify-between gap-4 border-b pb-4">
-          <div>
-            <h2 id={titleId} className="font-display text-lg font-semibold tracking-tight">
+        <div className="mb-4 border-b pb-4 sm:mb-5">
+          <div className="flex items-center justify-between gap-4">
+            <h2 id={titleId} className="min-w-0 font-display text-lg font-semibold tracking-tight">
               {title}
             </h2>
-            {description && (
-              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              aria-label="Close sheet"
+              className="shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Close sheet"
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          {description && (
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
+          )}
         </div>
         <div className="flex-1">{children}</div>
       </div>

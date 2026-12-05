@@ -197,7 +197,7 @@ export function StudyMaterialDropzone({
             }
           }}
           className={cn(
-            'rounded-card border border-dashed bg-background/60 p-4 text-center transition-colors duration-150',
+            'rounded-card border border-dashed bg-background/60 p-4 text-center transition-colors duration-150 sm:p-5',
             isDragging ? 'border-primary bg-primary/[0.06]' : 'border-border hover:border-primary/45',
             disabled && 'pointer-events-none opacity-60',
           )}

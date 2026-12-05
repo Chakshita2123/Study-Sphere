@@ -38,16 +38,16 @@ export function StatCard({
   className,
 }: StatCardProps) {
   return (
-    <Card className={cn('hover:shadow-orbit-md', className)}>
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+    <Card className={cn('h-full hover:shadow-orbit-md', className)}>
+      <CardContent className="flex h-full flex-col p-4 sm:p-5">
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wider leading-none text-muted-foreground">
             {label}
           </p>
           {Icon && (
             <span
               className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-control',
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-control',
                 TONE_ICON_STYLES[tone],
               )}
             >
@@ -57,13 +57,15 @@ export function StatCard({
         </div>
         <p
           className={cn(
-            'mt-2.5 font-display text-3xl font-bold tracking-tight tabular-nums',
+            'mt-3 truncate font-display text-2xl font-bold leading-none tracking-tight tabular-nums sm:text-3xl',
             TONE_VALUE_STYLES[tone],
           )}
         >
           {value}
         </p>
-        {helper && <p className="mt-1 text-xs text-muted-foreground">{helper}</p>}
+        {helper && (
+          <p className="mt-1 text-xs leading-normal text-muted-foreground">{helper}</p>
+        )}
       </CardContent>
     </Card>
   );

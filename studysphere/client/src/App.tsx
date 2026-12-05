@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { GoogleOAuthProvider } from '@react-oauth/google';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
@@ -55,6 +56,8 @@ function RouteSkeleton() {
   );
 }
 
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -65,45 +68,53 @@ const queryClient = new QueryClient({
 });
 
 export default function App() {
+  const appTree = (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <Suspense fallback={<RouteSkeleton />}>
+                <Routes>
+                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                  <Route path="/styleguide" element={<StyleGuidePage />} />
+
+                  <Route element={<PublicOnlyRoute />}>
+                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+                  </Route>
+
+                  <Route element={<ProtectedRoute />}>
+                    <Route element={<AppShell />}>
+                      <Route path="/dashboard" element={<DashboardPage />} />
+                      <Route path="/attendance" element={<AttendancePage />} />
+                      <Route path="/assignments" element={<AssignmentsPage />} />
+                      <Route path="/timetable" element={<TimetablePage />} />
+                      <Route path="/plan" element={<PlanMyDayPage />} />
+                      <Route path="/productivity" element={<ProductivityPage />} />
+                      <Route path="/assistant" element={<AiAssistantPage />} />
+                      <Route path="/notes" element={<NotesPage />} />
+                      <Route path="/profile" element={<ProfilePage />} />
+                    </Route>
+                  </Route>
+
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </Suspense>
+            </BrowserRouter>
+          </AuthProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
-          <ToastProvider>
-            <AuthProvider>
-              <BrowserRouter>
-                <Suspense fallback={<RouteSkeleton />}>
-                  <Routes>
-                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                    <Route path="/styleguide" element={<StyleGuidePage />} />
-
-                    <Route element={<PublicOnlyRoute />}>
-                      <Route path="/login" element={<LoginPage />} />
-                      <Route path="/register" element={<RegisterPage />} />
-                    </Route>
-
-                    <Route element={<ProtectedRoute />}>
-                      <Route element={<AppShell />}>
-                        <Route path="/dashboard" element={<DashboardPage />} />
-                        <Route path="/attendance" element={<AttendancePage />} />
-                        <Route path="/assignments" element={<AssignmentsPage />} />
-                        <Route path="/timetable" element={<TimetablePage />} />
-                        <Route path="/plan" element={<PlanMyDayPage />} />
-                        <Route path="/productivity" element={<ProductivityPage />} />
-                        <Route path="/assistant" element={<AiAssistantPage />} />
-                        <Route path="/notes" element={<NotesPage />} />
-                        <Route path="/profile" element={<ProfilePage />} />
-                      </Route>
-                    </Route>
-
-                    <Route path="*" element={<NotFoundPage />} />
-                  </Routes>
-                </Suspense>
-              </BrowserRouter>
-            </AuthProvider>
-          </ToastProvider>
-        </ThemeProvider>
-      </QueryClientProvider>
+      {GOOGLE_CLIENT_ID ? (
+        <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{appTree}</GoogleOAuthProvider>
+      ) : (
+        appTree
+      )}
     </ErrorBoundary>
   );
 }

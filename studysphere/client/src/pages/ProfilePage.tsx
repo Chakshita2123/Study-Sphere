@@ -22,6 +22,7 @@ import { Input, Label, Select } from '../components/ui/input';
 import { PageHeader } from '../components/ui/page-header';
 import { SectionCard } from '../components/ui/section-card';
 import { useToast } from '../components/ui/toast';
+import { UserAvatar } from '../components/ui/user-avatar';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { cn } from '../lib/utils';
@@ -106,13 +107,6 @@ export function ProfilePage() {
     );
   }
 
-  const initials = user.name
-    .split(' ')
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
   return (
     <div className="space-y-8">
       <PageHeader
@@ -122,11 +116,13 @@ export function ProfilePage() {
       />
 
       {/* Student Identity Summary Banner */}
-      <div className="flex flex-col gap-4 rounded-card border bg-card p-5 shadow-orbit-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div className="flex flex-col gap-4 rounded-card border bg-card p-4 shadow-orbit-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="flex min-w-0 items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-card bg-orbit-gradient font-display text-lg font-bold text-white shadow-orbit-sm">
-            {initials || 'S'}
-          </div>
+          <UserAvatar
+            name={user.name}
+            avatarUrl={user.avatarUrl}
+            className="h-14 w-14 shrink-0 overflow-hidden rounded-card bg-orbit-gradient font-display text-lg font-bold text-white shadow-orbit-sm"
+          />
           <div className="min-w-0">
             <h2 className="truncate font-display text-xl font-bold">{user.name}</h2>
             <p className="truncate text-sm text-muted-foreground">{user.email}</p>
@@ -162,7 +158,7 @@ export function ProfilePage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Academic & Profile Preferences */}
         <SectionCard
           title="Student & Target Preferences"
@@ -326,7 +322,7 @@ export function ProfilePage() {
               aria-checked={theme === 'light'}
               onClick={() => setTheme('light')}
               className={cn(
-                'flex w-full items-center gap-3 rounded-card border p-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                'flex w-full items-center gap-3 rounded-card border p-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                 theme === 'light'
                   ? 'border-primary bg-primary/10 shadow-orbit-sm'
                   : 'bg-background/60 hover:bg-muted/70',
@@ -347,7 +343,7 @@ export function ProfilePage() {
               aria-checked={theme === 'dark'}
               onClick={() => setTheme('dark')}
               className={cn(
-                'flex w-full items-center gap-3 rounded-card border p-3.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                'flex w-full items-center gap-3 rounded-card border p-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                 theme === 'dark'
                   ? 'border-primary bg-primary/10 shadow-orbit-sm'
                   : 'bg-background/60 hover:bg-muted/70',

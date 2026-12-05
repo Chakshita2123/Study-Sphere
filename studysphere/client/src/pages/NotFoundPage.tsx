@@ -10,9 +10,9 @@ export function NotFoundPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
       <Card className="w-full max-w-md shadow-orbit-md">
-        <CardContent className="flex flex-col items-center p-8 text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Compass className="h-7 w-7" />
+        <CardContent className="flex flex-col items-center p-6 text-center sm:p-8">
+          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-control bg-primary/10 text-primary">
+            <Compass className="h-5 w-5" />
           </div>
           <p className="font-mono text-xs font-semibold uppercase tracking-widest text-primary">
             404 · Page Not Found

@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import {
+  authenticateWithGoogle,
   getCurrentUser,
   loginUser,
   registerUser,
@@ -9,6 +10,7 @@ import { ApiError } from '../utils/ApiError';
 import { sendSuccess } from '../utils/apiResponse';
 import { asyncHandler } from '../utils/asyncHandler';
 import type {
+  GoogleAuthInput,
   LoginInput,
   RegisterInput,
   UpdateProfileInput,
@@ -22,6 +24,11 @@ export const registerController = asyncHandler(async (req: Request, res: Respons
 export const loginController = asyncHandler(async (req: Request, res: Response) => {
   const result = await loginUser(req.body as LoginInput);
   sendSuccess(res, result, { message: 'Signed in successfully' });
+});
+
+export const googleAuthController = asyncHandler(async (req: Request, res: Response) => {
+  const result = await authenticateWithGoogle(req.body as GoogleAuthInput);
+  sendSuccess(res, result, { message: 'Signed in with Google successfully' });
 });
 
 export const logoutController = asyncHandler(async (_req: Request, res: Response) => {

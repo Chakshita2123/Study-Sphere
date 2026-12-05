@@ -8,7 +8,7 @@ export function SkeletonCard({ lines = 3, className }: { lines?: number; classNa
   return (
     <div
       className={cn(
-        'space-y-3.5 rounded-card border bg-card p-5 shadow-orbit-sm sm:p-6',
+        'space-y-3.5 rounded-card border bg-card p-4 shadow-orbit-sm sm:p-5',
         className,
       )}
     >

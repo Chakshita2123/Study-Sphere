@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getRouteTitle } from '../../lib/navigation';
 import { Button } from '../ui/button';
+import { UserAvatar } from '../ui/user-avatar';
 
 interface TopBarProps {
   onOpenCommand: () => void;
@@ -25,12 +26,6 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const title = getRouteTitle(pathname);
-  const initials = (user?.name ?? 'S')
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -51,7 +46,7 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
   }, [menuOpen]);
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-card/85 backdrop-blur-md">
+    <header className="glass-topbar sticky top-0 z-20">
       <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <Link
@@ -72,13 +67,13 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
             type="button"
             onClick={onOpenCommand}
             aria-label="Open command search (Ctrl+K)"
-            className="inline-flex h-9 items-center gap-2 rounded-control border bg-background px-3 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:w-52 sm:justify-between"
+            className="inline-flex h-9 items-center gap-2 rounded-control border border-[var(--glass-border)] bg-[var(--glass-hover-bg)] px-3 text-xs text-foreground/75 transition-colors duration-150 hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:w-52 sm:justify-between dark:text-muted-foreground dark:hover:text-foreground"
           >
             <span className="flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Quick jump...</span>
             </span>
-            <kbd className="hidden rounded-sm border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
+            <kbd className="hidden rounded-sm border bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
               Ctrl K
             </kbd>
           </button>
@@ -90,6 +85,7 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            className="border-[var(--glass-border)] bg-[var(--glass-hover-bg)]"
           >
             {theme === 'dark' ? (
               <Sun className="h-4 w-4 text-warning" />
@@ -106,15 +102,19 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
               aria-label="Open user menu"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-control border bg-primary/10 font-display text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-control border bg-primary/10 font-display text-xs font-bold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
-              {initials}
+              <UserAvatar
+                name={user?.name}
+                avatarUrl={user?.avatarUrl}
+                className="h-9 w-9 rounded-control"
+              />
             </button>
 
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-56 rounded-card border bg-card p-1.5 shadow-orbit-md"
+                className="glass absolute right-0 z-30 mt-2 w-56 rounded-card p-1.5"
               >
                 <div className="border-b px-3 py-2">
                   <p className="truncate text-sm font-semibold">{user?.name}</p>

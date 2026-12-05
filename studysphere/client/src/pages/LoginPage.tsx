@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { ApiClientError } from '../api/client';
 import { AuthSplitLayout } from '../components/auth/AuthSplitLayout';
+import { GoogleAuthButton } from '../components/auth/GoogleAuthButton';
 import { Button } from '../components/ui/button';
 import { Input, Label } from '../components/ui/input';
 import { useToast } from '../components/ui/toast';
@@ -77,6 +78,11 @@ export function LoginPage() {
           {serverError}
         </div>
       )}
+
+      <GoogleAuthButton
+        onSuccessRedirect={() => navigate(from, { replace: true })}
+        onErrorMessage={setServerError}
+      />
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <div>

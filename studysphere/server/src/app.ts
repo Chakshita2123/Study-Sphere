@@ -49,9 +49,17 @@ export function createApp() {
             contentSecurityPolicy: {
               directives: {
                 ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-                'script-src': ["'self'", "'unsafe-inline'"],
-                'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+                'script-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
+                'style-src': [
+                  "'self'",
+                  "'unsafe-inline'",
+                  'https://fonts.googleapis.com',
+                  'https://accounts.google.com',
+                ],
                 'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+                'frame-src': ["'self'", 'https://accounts.google.com'],
+                'connect-src': ["'self'", 'https://accounts.google.com'],
+                'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com'],
               },
             },
           }

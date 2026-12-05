@@ -456,7 +456,7 @@ export function PlanMyDayPage() {
               <div
                 role="radiogroup"
                 aria-label="Current energy mood"
-                className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-3"
               >
                 {MOOD_CHIPS.map((chip) => {
                   const Icon = chip.icon;
@@ -469,7 +469,7 @@ export function PlanMyDayPage() {
                       aria-checked={active}
                       onClick={() => setMood(chip.id)}
                       className={cn(
-                        'flex items-start gap-2.5 rounded-card border p-3 text-left transition-all duration-150 ease-orbit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+                        'flex items-center gap-3 rounded-card border p-3.5 text-left transition-all duration-150 ease-orbit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
                         active
                           ? 'border-primary bg-primary/10 shadow-orbit-sm'
                           : 'bg-background/60 hover:bg-muted/70',
@@ -477,13 +477,13 @@ export function PlanMyDayPage() {
                     >
                       <span
                         className={cn(
-                          'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-control',
                           active
                             ? 'bg-orbit-gradient text-white'
                             : 'bg-muted text-muted-foreground',
                         )}
                       >
-                        <Icon className="h-3.5 w-3.5" />
+                        <Icon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0">
                         <span className="block text-sm font-semibold text-foreground">
@@ -501,15 +501,16 @@ export function PlanMyDayPage() {
           </div>
 
           {/* Free-text Note + Start Time + Generate CTA */}
-          <div className="grid grid-cols-1 gap-4 border-t pt-4 lg:grid-cols-12 lg:items-end">
+          <div className="grid grid-cols-1 gap-4 border-t pt-4 lg:grid-cols-12 lg:items-start">
             <div className="lg:col-span-6">
               <Label htmlFor="plan-note">
                 Free-text note <span className="text-muted-foreground">(optional)</span>
               </Label>
               <Textarea
                 id="plan-note"
+                rows={1}
                 placeholder="e.g., Focus on DBMS B+ Trees before my 4 PM lab, keep evening light..."
-                className="min-h-[56px]"
+                className="min-h-[40px] py-2"
                 {...register('userNote')}
               />
               {errors.userNote && (
@@ -529,11 +530,10 @@ export function PlanMyDayPage() {
               </p>
             </div>
 
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-3 lg:pt-[26px]">
               <Button
                 type="submit"
                 variant="gradient"
-                size="lg"
                 className="w-full"
                 disabled={generateMutation.isPending}
               >
@@ -636,7 +636,7 @@ export function PlanMyDayPage() {
           )}
 
           <Card className="shadow-orbit-md">
-            <CardContent className="space-y-4 p-5 sm:p-6">
+            <CardContent className="space-y-4 p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={plan.usedFallback ? 'warning' : 'brand'}>
@@ -1009,7 +1009,7 @@ export function PlanMyDayPage() {
                   return (
                     <div
                       key={`${item.title}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5 sm:p-4"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
@@ -1069,7 +1069,7 @@ export function PlanMyDayPage() {
                 return (
                   <div
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5 sm:p-4"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

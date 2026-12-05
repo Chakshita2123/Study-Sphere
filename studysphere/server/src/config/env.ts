@@ -20,6 +20,7 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().min(1, 'GEMINI_MODEL is required'),
+  GOOGLE_CLIENT_ID: z.string().optional().default(''),
   CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL').default('http://localhost:5173'),
   DEFAULT_TIMEZONE: z
     .string()

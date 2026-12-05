@@ -459,7 +459,7 @@ export function AiAssistantPage() {
 
       {/* Explain Mode */}
       {activeTab === 'explain' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <SectionCard
             title="Concept Explainer"
             description="Upload study material or enter a topic for an explanation, worked example, and key points."
@@ -644,7 +644,7 @@ export function AiAssistantPage() {
 
       {/* Summarise Mode */}
       {activeTab === 'summarize' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <SectionCard
             title="Notes Summariser"
             description="Upload lecture slides/PDFs or paste excerpts for crisp revision notes."
@@ -839,7 +839,7 @@ export function AiAssistantPage() {
 
       {/* Interactive Quiz Mode */}
       {activeTab === 'quiz' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <SectionCard
             title="Practice Quiz Generator"
             description="Generate an interactive step-by-step quiz from uploaded material, subject, or topic."
@@ -973,7 +973,7 @@ export function AiAssistantPage() {
             ) : quizSummaryOpen ? (
               /* End-of-Quiz Score Summary */
               <Card className="shadow-orbit-md">
-                <CardContent className="space-y-6 p-6">
+                <CardContent className="space-y-6 p-4 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                       <ProgressRing
@@ -1064,7 +1064,7 @@ export function AiAssistantPage() {
               /* Single Question Step Card */
               <div className="space-y-4">
                 <Card className="shadow-orbit-sm">
-                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="default" className="tabular-nums">
                         Question {quizStepIndex + 1} of {quizSteps.length}
@@ -1101,7 +1101,7 @@ export function AiAssistantPage() {
 
                 {activeQuizStep?.kind === 'mcq' && (
                   <Card className="shadow-orbit-md">
-                    <CardContent className="space-y-4 p-5 sm:p-6">
+                    <CardContent className="space-y-4 p-4 sm:p-5">
                       {(() => {
                         const q = activeQuizStep.item;
                         const chosen = selectedAnswers[q.id];
@@ -1197,7 +1197,7 @@ export function AiAssistantPage() {
 
                 {activeQuizStep?.kind === 'short' && (
                   <Card className="shadow-orbit-md">
-                    <CardContent className="space-y-4 p-5 sm:p-6">
+                    <CardContent className="space-y-4 p-4 sm:p-5">
                       {(() => {
                         const q = activeQuizStep.item;
                         const revealed = Boolean(revealedShortIds[q.id]);

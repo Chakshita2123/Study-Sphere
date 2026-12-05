@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { NAV_ITEMS, type NavItem } from '../../lib/navigation';
 import { cn } from '../../lib/utils';
+import { UserAvatar } from '../ui/user-avatar';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -21,7 +22,7 @@ function NavSection({
   return (
     <div className="space-y-1">
       {!collapsed && (
-        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-foreground/60 dark:text-muted-foreground">
           {title}
         </p>
       )}
@@ -35,22 +36,27 @@ function NavSection({
             aria-label={collapsed ? item.label : undefined}
             className={({ isActive }) =>
               cn(
-                'group flex items-center rounded-control py-2.5 text-sm font-medium transition-all duration-150 ease-orbit',
+                'group flex items-center rounded-control border py-2.5 text-sm font-medium transition-all duration-150 ease-orbit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
                 collapsed ? 'justify-center px-2' : 'justify-between px-3',
                 isActive
-                  ? 'bg-primary text-primary-foreground shadow-orbit-sm'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  ? 'border-[var(--glass-active-border)] bg-[var(--glass-active-bg)] font-semibold text-foreground shadow-[var(--glass-active-highlight)]'
+                  : 'border-transparent bg-transparent text-foreground/80 hover:bg-[var(--glass-hover-bg)] hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground',
               )
             }
           >
             {({ isActive }) => (
               <>
                 <span className="flex items-center gap-3">
-                  <Icon className="h-4 w-4 shrink-0" />
+                  <Icon
+                    className={cn(
+                      'h-4 w-4 shrink-0 transition-colors duration-150',
+                      isActive ? 'text-primary' : 'text-current',
+                    )}
+                  />
                   {!collapsed && <span>{item.label}</span>}
                 </span>
-                {!collapsed && item.highlight && !isActive && (
-                  <span className="rounded-full bg-orbit-gradient px-2 py-0.5 text-[10px] font-semibold text-white">
+                {!collapsed && item.highlight && (
+                  <span className="rounded-full bg-orbit-gradient px-2 py-0.5 text-[10px] font-semibold text-white shadow-orbit-sm">
                     AI
                   </span>
                 )}
@@ -65,12 +71,6 @@ function NavSection({
 
 export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const { user, logout } = useAuth();
-  const initials = (user?.name ?? 'S')
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
 
   const coreItems = NAV_ITEMS.filter((i) => i.section === 'core');
   const insightItems = NAV_ITEMS.filter((i) => i.section === 'insights');
@@ -79,13 +79,13 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   return (
     <aside
       className={cn(
-        'hidden shrink-0 flex-col border-r bg-card transition-[width] duration-200 ease-orbit md:flex',
+        'glass fixed bottom-3.5 left-3.5 top-3.5 z-30 hidden flex-col overflow-hidden rounded-[24px] transition-[width] duration-200 ease-orbit md:flex',
         collapsed ? 'w-[76px]' : 'w-64',
       )}
     >
       <div
         className={cn(
-          'flex h-16 items-center border-b',
+          'flex h-16 shrink-0 items-center border-b border-black/[0.06] dark:border-white/[0.08]',
           collapsed ? 'justify-center px-2' : 'justify-between px-4',
         )}
       >
@@ -98,7 +98,9 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
               <p className="truncate font-display text-base font-bold tracking-tight">
                 StudySphere
               </p>
-              <p className="truncate text-[11px] text-muted-foreground">Orbit Workspace</p>
+              <p className="truncate text-[11px] text-foreground/65 dark:text-muted-foreground">
+                Orbit Workspace
+              </p>
             </div>
           )}
         </div>
@@ -109,7 +111,7 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
             onClick={onToggleCollapse}
             aria-label="Collapse sidebar"
             title="Collapse sidebar"
-            className="rounded-sm p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="rounded-sm p-1.5 text-foreground/70 transition-colors duration-150 hover:bg-[var(--glass-hover-bg)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-muted-foreground dark:hover:text-foreground"
           >
             <PanelLeftClose className="h-4 w-4" />
           </button>
@@ -117,43 +119,47 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
       </div>
 
       {collapsed && (
-        <div className="flex justify-center border-b py-2">
+        <div className="flex shrink-0 justify-center border-b border-black/[0.06] py-2 dark:border-white/[0.08]">
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label="Expand sidebar"
             title="Expand sidebar"
-            className="rounded-sm p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="rounded-sm p-1.5 text-foreground/70 transition-colors duration-150 hover:bg-[var(--glass-hover-bg)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-muted-foreground dark:hover:text-foreground"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Primary navigation">
+      <nav
+        className="glass-scroll flex-1 space-y-6 overflow-y-auto px-3 py-5"
+        aria-label="Primary navigation"
+      >
         <NavSection title="Academics" items={coreItems} collapsed={collapsed} />
         <NavSection title="Insights & AI" items={insightItems} collapsed={collapsed} />
         <NavSection title="Settings" items={accountItems} collapsed={collapsed} />
       </nav>
 
-      <div className="border-t p-3">
+      <div className="shrink-0 border-t border-black/[0.06] p-3 dark:border-white/[0.08]">
         <div
           className={cn(
-            'flex items-center rounded-card bg-muted/70 p-2.5',
+            'flex items-center rounded-card border border-[var(--glass-border)] bg-[var(--glass-hover-bg)] p-2.5',
             collapsed ? 'flex-col gap-2' : 'gap-3',
           )}
         >
-          <div
-            title={user?.name}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-primary/15 font-display text-xs font-bold text-primary"
-          >
-            {initials}
+          <div title={user?.name} className="shrink-0">
+            <UserAvatar
+              name={user?.name}
+              avatarUrl={user?.avatarUrl}
+              className="h-9 w-9 overflow-hidden rounded-control bg-primary/15 font-display text-xs font-bold text-primary"
+            />
           </div>
           {!collapsed ? (
             <>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{user?.name}</p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="truncate text-xs text-foreground/70 dark:text-muted-foreground">
                   {user?.semester || user?.college || user?.email}
                 </p>
               </div>
@@ -162,7 +168,7 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
                 onClick={() => void logout()}
                 title="Sign out"
                 aria-label="Sign out"
-                className="rounded-sm p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="rounded-sm p-1.5 text-foreground/70 transition-colors duration-150 hover:bg-card/80 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-muted-foreground"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -173,7 +179,7 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
               onClick={() => void logout()}
               title="Sign out"
               aria-label="Sign out"
-              className="rounded-sm p-1.5 text-muted-foreground transition-colors hover:bg-card hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              className="rounded-sm p-1.5 text-foreground/70 transition-colors duration-150 hover:bg-card/80 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 dark:text-muted-foreground"
             >
               <LogOut className="h-4 w-4" />
             </button>

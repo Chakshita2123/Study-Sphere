@@ -139,7 +139,7 @@ export function AuthSplitLayout({ title, subtitle, children }: AuthSplitLayoutPr
             <p className="text-sm text-muted-foreground">{subtitle}</p>
           </div>
 
-          <div className="rounded-card border bg-card p-6 shadow-orbit-md sm:p-7">
+          <div className="rounded-card border bg-card p-4 shadow-orbit-md sm:p-6">
             {children}
           </div>
         </div>

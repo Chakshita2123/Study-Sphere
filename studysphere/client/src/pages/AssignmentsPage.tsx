@@ -93,7 +93,7 @@ export function AssignmentsPage() {
     queryFn: listSubjectsApi,
   });
 
-  const subjects = subjectsQuery.data ?? [];
+  const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
 
   useEffect(() => {
     if (searchParams.get('new') === '1' && !subjectsQuery.isLoading) {
@@ -332,7 +332,7 @@ export function AssignmentsPage() {
 
       {/* Filters & Sorting Bar */}
       <Card>
-        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-6">
           <div className="relative lg:col-span-2">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
@@ -408,6 +408,7 @@ export function AssignmentsPage() {
               type="button"
               variant="outline"
               size="icon"
+              className="h-10 w-10 shrink-0"
               title={`Sort ${sortOrder === 'asc' ? 'ascending' : 'descending'}`}
               aria-label={`Toggle sort direction (currently ${sortOrder === 'asc' ? 'ascending' : 'descending'})`}
               onClick={() => setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
@@ -511,7 +512,7 @@ export function AssignmentsPage() {
                   isCompleted && 'opacity-80',
                 )}
               >
-                <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                   <div className="flex min-w-0 items-start gap-3">
                     {renderCheckButton(item)}
 
@@ -628,13 +629,13 @@ export function AssignmentsPage() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {STATUS_COLUMNS.map((col) => {
             const colItems = assignments.filter((a) => a.status === col.status);
             return (
               <div
                 key={col.status}
-                className="flex flex-col rounded-card border bg-muted/40 p-3.5"
+                className="flex flex-col rounded-card border bg-muted/40 p-4"
               >
                 <div className="mb-3 flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
@@ -667,7 +668,7 @@ export function AssignmentsPage() {
                             isCompleted && 'opacity-80',
                           )}
                         >
-                          <CardContent className="space-y-3 p-4">
+                          <CardContent className="space-y-3 p-4 sm:p-4">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {subj && (

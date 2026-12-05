@@ -74,7 +74,7 @@ export async function apiRequestWithMeta<T>(
     throw new ApiClientError(0, 'Unable to reach StudySphere server. Check your connection.', 'NETWORK_ERROR');
   }
 
-  let payload: ApiResponse<T> | null = null;
+  let payload: ApiResponse<T> | null;
   try {
     payload = (await response.json()) as ApiResponse<T>;
   } catch {

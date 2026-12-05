@@ -20,15 +20,17 @@ export function SectionCard({
   contentClassName,
 }: SectionCardProps) {
   return (
-    <Card className={className}>
-      <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="min-w-0 space-y-1">
-          <CardTitle>{title}</CardTitle>
-          {description && <CardDescription>{description}</CardDescription>}
+    <Card className={cn('flex flex-col', className)}>
+      <CardHeader className="space-y-0 p-4 pb-0 sm:p-6 sm:pb-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <CardTitle className="min-w-0">{title}</CardTitle>
+          {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
         </div>
-        {action && <div className="shrink-0">{action}</div>}
+        {description && <CardDescription className="mt-1.5">{description}</CardDescription>}
       </CardHeader>
-      <CardContent className={cn(contentClassName)}>{children}</CardContent>
+      <CardContent className={cn('flex-1 p-4 sm:p-6 sm:pt-5', contentClassName)}>
+        {children}
+      </CardContent>
     </Card>
   );
 }

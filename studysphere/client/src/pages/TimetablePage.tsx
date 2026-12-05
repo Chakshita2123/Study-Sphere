@@ -515,7 +515,7 @@ export function TimetablePage() {
       </SectionCard>
 
       {/* Exams & Study Targets */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <SectionCard
           title="Exam Dates & Countdowns"
           description="Quizzes, midsems, and endsems prioritized by Plan My Day."
@@ -568,7 +568,7 @@ export function TimetablePage() {
                   <div
                     key={exam.id}
                     className={cn(
-                      'flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/70 p-3.5 transition-colors',
+                      'flex flex-wrap items-center justify-between gap-3 rounded-control border bg-background/70 p-4 transition-colors',
                       countdown.isPast && 'opacity-70',
                     )}
                   >
@@ -636,7 +636,7 @@ export function TimetablePage() {
           {subjects.map((subj) => (
             <div
               key={subj.id}
-              className="flex items-center justify-between gap-3 rounded-control border bg-background/70 p-3"
+              className="flex items-center justify-between gap-3 rounded-control border bg-background/70 p-3.5 sm:p-4"
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <span
@@ -655,7 +655,6 @@ export function TimetablePage() {
                 <Button
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8"
                   aria-label={`Decrease weekly target for ${subj.name}`}
                   disabled={subj.weeklyStudyTargetHours <= 0.5 || adjustTargetMutation.isPending}
                   onClick={() =>
@@ -673,7 +672,6 @@ export function TimetablePage() {
                 <Button
                   variant="outline"
                   size="icon"
-                  className="h-8 w-8"
                   aria-label={`Increase weekly target for ${subj.name}`}
                   disabled={subj.weeklyStudyTargetHours >= 40 || adjustTargetMutation.isPending}
                   onClick={() =>

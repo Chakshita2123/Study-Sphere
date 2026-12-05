@@ -104,12 +104,28 @@ export function ProductivityPage() {
       }),
   });
 
-  const subjects = subjectsQuery.data ?? [];
+  const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
+  const analytics = analyticsQuery.data;
+  const sessions = sessionsQuery.data?.data ?? [];
+  const meta = sessionsQuery.data?.meta;
+
   const subjectMap = useMemo(() => {
     const map = new Map<string, SubjectDto>();
     for (const s of subjects) map.set(s.id, s);
     return map;
   }, [subjects]);
+
+  const last7Hours = useMemo(() => {
+    const dailySeries = analytics?.dailySeries ?? [];
+    const recent = dailySeries.slice(-7);
+    const mins = recent.reduce((sum, pt) => sum + (pt?.minutes ?? 0), 0);
+    return Math.round((mins / 60) * 100) / 100;
+  }, [analytics]);
+
+  const activeSubjectData = useMemo(
+    () => (analytics?.perSubject ?? []).filter((s) => s.minutes > 0),
+    [analytics],
+  );
 
   const {
     register,
@@ -244,20 +260,9 @@ export function ProductivityPage() {
     );
   }
 
-  const analytics = analyticsQuery.data;
-  const sessions = sessionsQuery.data?.data ?? [];
-  const meta = sessionsQuery.data?.meta;
-  const topSubject = analytics?.perSubject[0];
-  const activeSubjectData = (analytics?.perSubject ?? []).filter((s) => s.minutes > 0);
+  const topSubject = analytics?.perSubject?.[0];
   const windowMultiplier = days / 7;
   const bestDay = analytics?.bestDay ?? null;
-
-  const last7Hours = useMemo(() => {
-    if (!analytics) return 0;
-    const recent = analytics.dailySeries.slice(-7);
-    const mins = recent.reduce((sum, pt) => sum + pt.minutes, 0);
-    return Math.round((mins / 60) * 100) / 100;
-  }, [analytics]);
 
   const openLogSheet = () => {
     reset({
@@ -378,7 +383,7 @@ export function ProductivityPage() {
           }
         >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex items-center gap-5 rounded-card border bg-background/60 p-4">
+            <div className="flex items-center gap-4 rounded-card border bg-background/60 p-4 sm:p-5">
               <ProgressRing
                 value={analytics.todayProgressPct}
                 tone={
@@ -406,7 +411,7 @@ export function ProductivityPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-5 rounded-card border bg-background/60 p-4">
+            <div className="flex items-center gap-4 rounded-card border bg-background/60 p-4 sm:p-5">
               <ProgressRing
                 value={analytics.weeklyProgressPct}
                 tone={
@@ -436,7 +441,7 @@ export function ProductivityPage() {
       )}
 
       {/* Weekly Chart + Subject Distribution Donut */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <SectionCard
           title={`Daily Study Hours (${days}-Day Window)`}
           description="Total hours studied per day across all subjects."
@@ -667,7 +672,7 @@ export function ProductivityPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Select
               aria-label="Filter sessions by subject"
-              className="w-44 sm:w-48"
+              className="h-9 w-full sm:w-48"
               value={filterSubjectId}
               onChange={(e) => {
                 setFilterSubjectId(e.target.value);
@@ -724,7 +729,7 @@ export function ProductivityPage() {
                 return (
                   <div
                     key={ses.id}
-                    className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5"
+                    className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5 sm:p-4"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">

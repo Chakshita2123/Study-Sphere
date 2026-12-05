@@ -285,7 +285,7 @@ export function AttendanceCalendar({
             </div>
 
             {/* Selected Day Inspector */}
-            <div className="flex flex-col justify-between rounded-card border bg-background/70 p-4 lg:col-span-4">
+            <div className="flex flex-col justify-between rounded-card border bg-background/70 p-4 sm:p-5 lg:col-span-4">
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2 border-b pb-2.5">
                   <div>
