@@ -29,6 +29,7 @@ const envSchema = z.object({
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'PLANNER_END_OF_DAY must be HH:mm')
     .default('23:00'),
+  SERVE_CLIENT: z.enum(['auto', 'true', 'false']).default('auto'),
 });
 
 const parsed = envSchema.safeParse(process.env);

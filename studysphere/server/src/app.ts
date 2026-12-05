@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -16,11 +18,46 @@ import { sessionRouter } from './routes/session.routes';
 import { subjectRouter } from './routes/subject.routes';
 import { timetableRouter } from './routes/timetable.routes';
 
+function resolveClientDistDir(): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), '../client/dist'),
+    path.resolve(process.cwd(), 'client/dist'),
+    path.resolve(__dirname, '../../../client/dist'),
+    path.resolve(__dirname, '../../../../client/dist'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
 export function createApp() {
   const app = express();
 
+  const clientDistDir =
+    env.SERVE_CLIENT === 'true' || (env.SERVE_CLIENT === 'auto' && env.NODE_ENV === 'production')
+      ? resolveClientDistDir()
+      : null;
+
   app.set('trust proxy', 1);
-  app.use(helmet());
+  app.use(
+    helmet(
+      clientDistDir
+        ? {
+            contentSecurityPolicy: {
+              directives: {
+                ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+                'script-src': ["'self'", "'unsafe-inline'"],
+                'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+                'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+              },
+            },
+          }
+        : undefined,
+    ),
+  );
   app.use(
     cors({
       origin: env.CLIENT_URL,
@@ -41,6 +78,17 @@ export function createApp() {
   app.use('/api/v1/sessions', sessionRouter);
   app.use('/api/v1/ai', aiRouter);
   app.use('/api/v1/notes', noteRouter);
+
+  if (clientDistDir) {
+    app.use(express.static(clientDistDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDistDir, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
