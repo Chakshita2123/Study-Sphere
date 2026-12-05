@@ -5,6 +5,7 @@ const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY
 
 export const createSessionSchema = z.object({
   subjectId: objectIdSchema,
+  startedAt: z.coerce.date().optional(),
   durationMinutes: z.coerce
     .number()
     .int()

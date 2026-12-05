@@ -5,12 +5,15 @@ import { apiRequest, apiRequestWithMeta } from './client';
 export interface ListSessionsParams {
   subjectId?: string;
   source?: 'manual' | 'plan' | '';
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
 }
 
 export interface CreateSessionPayload {
   subjectId: string;
+  startedAt?: string;
   durationMinutes: number;
   dateKey?: string;
   note?: string;
@@ -32,6 +35,8 @@ export function listSessionsApi(
   const search = new URLSearchParams();
   if (params.subjectId) search.set('subjectId', params.subjectId);
   if (params.source) search.set('source', params.source);
+  if (params.from) search.set('from', params.from);
+  if (params.to) search.set('to', params.to);
   if (params.page) search.set('page', String(params.page));
   if (params.limit) search.set('limit', String(params.limit));
 

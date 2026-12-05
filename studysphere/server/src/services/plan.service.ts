@@ -216,7 +216,7 @@ export async function replanRestOfDay(
   const now = new Date();
   const todayKey = getDateKeyInTimezone(now, timezone);
   if (plan.dateKey !== todayKey) {
-    throw ApiError.badRequest("Only today's plan can be re-planned", 'PLAN_NOT_TODAY');
+    throw ApiError.badRequest("Only today's plan can be re-planned", undefined, 'PLAN_NOT_TODAY');
   }
 
   // Keep only completed ("done") blocks; missed & pending blocks are re-scored and re-packed
@@ -336,9 +336,11 @@ export async function updatePlanBlockStatus(
       const session = await StudySessionModel.create({
         userId,
         subjectId: block.subjectId,
+        startedAt: new Date(),
         durationMinutes: block.durationMinutes,
         dateKey: plan.dateKey,
         source: 'plan',
+        planBlockId: block.blockId,
         note: block.title,
       });
       block.sessionId = session._id;

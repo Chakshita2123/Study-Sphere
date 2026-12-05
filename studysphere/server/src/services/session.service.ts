@@ -3,9 +3,8 @@ import type { PaginationMeta } from '@shared/types/api';
 import type {
   SessionAnalyticsDto,
   StudySessionDto,
-  SubjectStudyBreakdown,
-  WeeklyStudyDayPoint,
 } from '@shared/types/domain';
+import { StudyPlanModel } from '../models/StudyPlan';
 import { StudySessionModel, toStudySessionDto } from '../models/StudySession';
 import { SubjectModel } from '../models/Subject';
 import { UserModel } from '../models/User';
@@ -13,16 +12,7 @@ import { ApiError } from '../utils/ApiError';
 import { buildPaginationMeta } from '../utils/apiResponse';
 import { getDateKeyInTimezone, shiftDateKey } from '../utils/timezone';
 import type { CreateSessionInput, ListSessionsQuery } from '../validators/session.validator';
-
-function formatDayLabel(dateKey: string): string {
-  const [y = 1970, m = 1, d = 1] = dateKey.split('-').map(Number);
-  const utc = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'UTC',
-    month: 'short',
-    day: 'numeric',
-  }).format(utc);
-}
+import { buildSessionAnalytics } from './sessionAnalytics.pure';
 
 export async function listStudySessions(
   userId: string,
@@ -65,11 +55,19 @@ export async function createStudySession(
     throw ApiError.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
   }
 
-  const dateKey = input.dateKey ?? getDateKeyInTimezone(new Date(), timezone);
+  const now = new Date();
+  const todayKey = getDateKeyInTimezone(now, timezone);
+  const dateKey =
+    input.dateKey ??
+    (input.startedAt ? getDateKeyInTimezone(input.startedAt, timezone) : todayKey);
+  const startedAt =
+    input.startedAt ??
+    (dateKey === todayKey ? now : new Date(`${dateKey}T06:30:00.000Z`));
 
   const doc = await StudySessionModel.create({
     userId,
     subjectId: input.subjectId,
+    startedAt,
     durationMinutes: input.durationMinutes,
     dateKey,
     source: 'manual',
@@ -87,6 +85,10 @@ export async function deleteStudySession(
   if (!doc) {
     throw ApiError.notFound('Study session not found', 'SESSION_NOT_FOUND');
   }
+  await StudyPlanModel.updateMany(
+    { userId, 'blocks.sessionId': doc._id },
+    { $unset: { 'blocks.$.sessionId': '' } },
+  );
   return { deleted: true };
 }
 
@@ -100,77 +102,39 @@ export async function getSessionAnalytics(
   const startKey = shiftDateKey(todayKey, -(days - 1));
   const userObjectId = new mongoose.Types.ObjectId(userId);
 
-  const [user, subjects, dailyAgg, subjectAgg, recentDates] = await Promise.all([
+  const [user, subjects, windowSessions, recentDates] = await Promise.all([
     UserModel.findById(userId).select('dailyStudyTargetHours').lean(),
     SubjectModel.find({ userId }).sort({ name: 1 }).lean(),
-    StudySessionModel.aggregate<{ _id: string; totalMinutes: number }>([
-      { $match: { userId: userObjectId, dateKey: { $gte: startKey, $lte: todayKey } } },
-      { $group: { _id: '$dateKey', totalMinutes: { $sum: '$durationMinutes' } } },
-    ]),
-    StudySessionModel.aggregate<{ _id: mongoose.Types.ObjectId; totalMinutes: number }>([
-      { $match: { userId: userObjectId, dateKey: { $gte: startKey, $lte: todayKey } } },
-      { $group: { _id: '$subjectId', totalMinutes: { $sum: '$durationMinutes' } } },
-    ]),
+    StudySessionModel.find({
+      userId: userObjectId,
+      dateKey: { $gte: startKey, $lte: todayKey },
+    })
+      .select('subjectId durationMinutes dateKey startedAt')
+      .lean(),
     StudySessionModel.distinct('dateKey', {
       userId: userObjectId,
-      dateKey: { $gte: shiftDateKey(todayKey, -60), $lte: todayKey },
+      dateKey: { $gte: shiftDateKey(todayKey, -365), $lte: todayKey },
     }),
   ]);
 
-  const minutesByDate = new Map(dailyAgg.map((r) => [r._id, r.totalMinutes]));
-  const dailySeries: WeeklyStudyDayPoint[] = [];
-  let totalMinutes = 0;
-
-  for (let offset = -(days - 1); offset <= 0; offset += 1) {
-    const key = shiftDateKey(todayKey, offset);
-    const mins = minutesByDate.get(key) ?? 0;
-    totalMinutes += mins;
-    dailySeries.push({
-      dateKey: key,
-      label: formatDayLabel(key),
-      minutes: mins,
-      hours: Math.round((mins / 60) * 100) / 100,
-    });
-  }
-
-  const minutesBySubject = new Map(
-    subjectAgg.map((r) => [r._id.toString(), r.totalMinutes]),
-  );
-
-  const perSubject: SubjectStudyBreakdown[] = subjects
-    .map((subj) => {
-      const mins = minutesBySubject.get(subj._id.toString()) ?? 0;
-      return {
-        subjectId: subj._id.toString(),
-        subjectName: subj.name,
-        subjectCode: subj.code,
-        color: subj.color,
-        minutes: mins,
-        hours: Math.round((mins / 60) * 100) / 100,
-        weeklyTargetHours: subj.weeklyStudyTargetHours,
-      };
-    })
-    .sort((a, b) => b.minutes - a.minutes);
-
-  // Calculate consecutive study streak ending today (or yesterday if nothing logged today yet)
-  const activeDates = new Set(recentDates);
-  let streakDays = 0;
-  let cursorKey = activeDates.has(todayKey) ? todayKey : shiftDateKey(todayKey, -1);
-  while (activeDates.has(cursorKey) && streakDays < 60) {
-    streakDays += 1;
-    cursorKey = shiftDateKey(cursorKey, -1);
-  }
-
-  const todayMinutes = minutesByDate.get(todayKey) ?? 0;
-
-  return {
+  return buildSessionAnalytics({
+    sessions: windowSessions.map((s) => ({
+      subjectId: s.subjectId.toString(),
+      durationMinutes: s.durationMinutes,
+      dateKey: s.dateKey,
+      startedAt: s.startedAt,
+    })),
+    subjects: subjects.map((subj) => ({
+      id: subj._id.toString(),
+      name: subj.name,
+      code: subj.code,
+      color: subj.color,
+      weeklyStudyTargetHours: subj.weeklyStudyTargetHours,
+    })),
+    todayKey,
+    timeZone: timezone,
     days,
-    totalMinutes,
-    totalHours: Math.round((totalMinutes / 60) * 100) / 100,
-    todayHours: Math.round((todayMinutes / 60) * 100) / 100,
     dailyTargetHours: user?.dailyStudyTargetHours ?? 4,
-    streakDays,
-    dailySeries,
-    perSubject,
-  };
+    historicalActiveDateKeys: recentDates,
+  });
 }

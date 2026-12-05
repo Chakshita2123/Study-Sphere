@@ -163,9 +163,11 @@ export interface StudySessionDto {
   id: string;
   userId: string;
   subjectId: string;
+  startedAt: string;
   durationMinutes: number;
   dateKey: string;
   source: 'manual' | 'plan';
+  planBlockId?: string;
   note?: string;
   createdAt: string;
   updatedAt: string;
@@ -194,7 +196,11 @@ export interface SessionAnalyticsDto {
   totalHours: number;
   todayHours: number;
   dailyTargetHours: number;
+  weeklyTargetHours: number;
+  todayProgressPct: number;
+  weeklyProgressPct: number;
   streakDays: number;
+  bestDay: WeeklyStudyDayPoint | null;
   dailySeries: WeeklyStudyDayPoint[];
   perSubject: SubjectStudyBreakdown[];
 }
@@ -202,6 +208,7 @@ export interface SessionAnalyticsDto {
 export interface AiExplainResult {
   topic: string;
   subjectName?: string;
+  level?: 'simple' | 'detailed' | 'beginner' | 'intermediate' | 'exam_prep';
   explanation: string;
   keyPoints: string[];
   example?: string;
@@ -210,6 +217,7 @@ export interface AiExplainResult {
 
 export interface AiSummarizeResult {
   summary: string;
+  style?: 'short' | 'bullets' | 'exam-notes';
   keyTakeaways: string[];
   termsToRemember: Array<{
     term: string;
@@ -228,13 +236,15 @@ export interface AiMcqItem {
 export interface AiShortAnswerItem {
   id: string;
   question: string;
-  sampleAnswer: string;
+  modelAnswer: string;
+  sampleAnswer?: string;
   keyPoints: string[];
 }
 
 export interface AiQuizResult {
-  subjectName: string;
+  subjectName?: string;
   topic?: string;
+  difficulty?: 'easy' | 'medium' | 'hard';
   mcqs: AiMcqItem[];
   shortAnswers: AiShortAnswerItem[];
 }

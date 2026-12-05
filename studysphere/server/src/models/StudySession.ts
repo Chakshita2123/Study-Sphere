@@ -5,9 +5,11 @@ export interface StudySessionDocument extends Document {
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   subjectId: mongoose.Types.ObjectId;
+  startedAt: Date;
   durationMinutes: number;
   dateKey: string;
   source: 'manual' | 'plan';
+  planBlockId?: string;
   note?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -27,6 +29,10 @@ const studySessionSchema = new Schema<StudySessionDocument>(
       required: true,
       index: true,
     },
+    startedAt: {
+      type: Date,
+      default: () => new Date(),
+    },
     durationMinutes: {
       type: Number,
       required: true,
@@ -42,6 +48,11 @@ const studySessionSchema = new Schema<StudySessionDocument>(
       type: String,
       enum: ['manual', 'plan'],
       default: 'manual',
+    },
+    planBlockId: {
+      type: String,
+      trim: true,
+      maxlength: 120,
     },
     note: {
       type: String,
@@ -61,13 +72,16 @@ export const StudySessionModel = mongoose.model<StudySessionDocument>(
 );
 
 export function toStudySessionDto(doc: StudySessionDocument): StudySessionDto {
+  const startedAt = doc.startedAt ?? doc.createdAt;
   return {
     id: doc._id.toString(),
     userId: doc.userId.toString(),
     subjectId: doc.subjectId.toString(),
+    startedAt: startedAt.toISOString(),
     durationMinutes: doc.durationMinutes,
     dateKey: doc.dateKey,
     source: doc.source,
+    ...(doc.planBlockId ? { planBlockId: doc.planBlockId } : {}),
     ...(doc.note ? { note: doc.note } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -9,12 +9,13 @@ import {
   Flame,
   Loader2,
   Plus,
-  Target,
+  Sparkles,
   Trash2,
   Trophy,
+  Wand2,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -42,6 +43,7 @@ import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
+import { SideSheet } from '../components/ui/dialog';
 import { EmptyState } from '../components/ui/empty-state';
 import { ErrorState } from '../components/ui/error-state';
 import { Input, Label, Select } from '../components/ui/input';
@@ -69,10 +71,12 @@ export function ProductivityPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [days, setDays] = useState<7 | 14 | 30>(7);
   const [filterSubjectId, setFilterSubjectId] = useState('');
   const [page, setPage] = useState(1);
+  const [logSheetOpen, setLogSheetOpen] = useState(false);
   const [sessionToDelete, setSessionToDelete] = useState<StudySessionDto | null>(null);
 
   const timeZone = user?.timezone || 'Asia/Kolkata';
@@ -126,6 +130,29 @@ export function ProductivityPage() {
 
   const durationWatch = watch('durationMinutes');
 
+  useEffect(() => {
+    if (searchParams.get('log') === '1' && !subjectsQuery.isLoading && subjects.length > 0) {
+      const paramSubj = searchParams.get('subjectId');
+      const paramNote = searchParams.get('note');
+      const matchedSubject =
+        paramSubj && subjects.some((s) => s.id === paramSubj)
+          ? paramSubj
+          : subjects[0]?.id ?? '';
+      reset({
+        subjectId: matchedSubject,
+        durationMinutes: 30,
+        dateKey: todayKey,
+        note: paramNote ? paramNote.slice(0, 200) : '',
+      });
+      setLogSheetOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('log');
+      next.delete('subjectId');
+      next.delete('note');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, subjects, subjectsQuery.isLoading, todayKey, reset]);
+
   const createMutation = useMutation({
     mutationFn: (values: SessionFormValues) =>
       createSessionApi({
@@ -138,6 +165,7 @@ export function ProductivityPage() {
       void queryClient.invalidateQueries({ queryKey: sessionKeys.all });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
       toast({ variant: 'success', title: 'Study session logged' });
+      setLogSheetOpen(false);
       reset({
         subjectId: subjects[0]?.id ?? '',
         durationMinutes: 45,
@@ -222,6 +250,24 @@ export function ProductivityPage() {
   const topSubject = analytics?.perSubject[0];
   const activeSubjectData = (analytics?.perSubject ?? []).filter((s) => s.minutes > 0);
   const windowMultiplier = days / 7;
+  const bestDay = analytics?.bestDay ?? null;
+
+  const last7Hours = useMemo(() => {
+    if (!analytics) return 0;
+    const recent = analytics.dailySeries.slice(-7);
+    const mins = recent.reduce((sum, pt) => sum + pt.minutes, 0);
+    return Math.round((mins / 60) * 100) / 100;
+  }, [analytics]);
+
+  const openLogSheet = () => {
+    reset({
+      subjectId: subjects[0]?.id ?? '',
+      durationMinutes: 45,
+      dateKey: todayKey,
+      note: '',
+    });
+    setLogSheetOpen(true);
+  };
 
   return (
     <div className="space-y-8">
@@ -230,28 +276,35 @@ export function ProductivityPage() {
         title="Productivity & Focus"
         description="Track study streaks, subject distribution, target rings, and manual focus sessions."
         actions={
-          <div
-            role="group"
-            aria-label="Analytics window"
-            className="inline-flex rounded-control border bg-card p-1 shadow-orbit-sm"
-          >
-            {([7, 14, 30] as const).map((windowDays) => (
-              <button
-                key={windowDays}
-                type="button"
-                aria-pressed={days === windowDays}
-                onClick={() => setDays(windowDays)}
-                className={cn(
-                  'rounded-[9px] px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                  days === windowDays
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {windowDays}d
-              </button>
-            ))}
-          </div>
+          <>
+            <div
+              role="group"
+              aria-label="Analytics window"
+              className="inline-flex rounded-control border bg-card p-1 shadow-orbit-sm"
+            >
+              {([7, 14, 30] as const).map((windowDays) => (
+                <button
+                  key={windowDays}
+                  type="button"
+                  aria-pressed={days === windowDays}
+                  onClick={() => setDays(windowDays)}
+                  className={cn(
+                    'rounded-[9px] px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                    days === windowDays
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {windowDays}d
+                </button>
+              ))}
+            </div>
+
+            <Button variant="gradient" onClick={openLogSheet}>
+              <Plus className="h-4 w-4" />
+              Log Session
+            </Button>
+          </>
         }
       />
 
@@ -267,14 +320,6 @@ export function ProductivityPage() {
           />
 
           <StatCard
-            label="Today's Focus"
-            value={`${analytics.todayHours}h`}
-            helper={`Daily goal: ${analytics.dailyTargetHours}h`}
-            icon={Target}
-            tone={analytics.todayHours >= analytics.dailyTargetHours ? 'success' : 'default'}
-          />
-
-          <StatCard
             label="Study Streak"
             value={`${analytics.streakDays}d`}
             helper={
@@ -284,6 +329,18 @@ export function ProductivityPage() {
             }
             icon={Flame}
             tone={analytics.streakDays > 0 ? 'warning' : 'default'}
+          />
+
+          <StatCard
+            label={`Best Day (${days}d)`}
+            value={bestDay ? `${bestDay.hours}h` : '—'}
+            helper={
+              bestDay
+                ? `${bestDay.label} · ${bestDay.minutes} minutes`
+                : 'No study sessions in this window'
+            }
+            icon={Sparkles}
+            tone={bestDay ? 'success' : 'default'}
           />
 
           <StatCard
@@ -298,6 +355,84 @@ export function ProductivityPage() {
             tone="success"
           />
         </div>
+      )}
+
+      {/* Daily & Weekly Target Progress Rings */}
+      {analytics && (
+        <SectionCard
+          title="Study Target Progress"
+          description="Live progress against your daily and weekly study targets from your profile."
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Link to="/plan">
+                <Button size="sm" variant="outline">
+                  <Wand2 className="h-3.5 w-3.5" />
+                  Plan My Day
+                </Button>
+              </Link>
+              <Button size="sm" variant="outline" onClick={openLogSheet}>
+                <Plus className="h-3.5 w-3.5" />
+                Log Session
+              </Button>
+            </div>
+          }
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex items-center gap-5 rounded-card border bg-background/60 p-4">
+              <ProgressRing
+                value={analytics.todayProgressPct}
+                tone={
+                  analytics.todayProgressPct >= 100
+                    ? 'success'
+                    : analytics.todayProgressPct >= 50
+                      ? 'brand'
+                      : 'warning'
+                }
+                label={`${analytics.todayProgressPct}%`}
+                sublabel="Today"
+              />
+              <div className="min-w-0 space-y-1">
+                <p className="font-display text-sm font-semibold text-foreground">
+                  Today&apos;s Focus Target
+                </p>
+                <p className="text-lg font-bold tabular-nums text-foreground">
+                  {analytics.todayHours}h / {analytics.dailyTargetHours}h
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {analytics.todayHours >= analytics.dailyTargetHours
+                    ? 'Daily study goal reached!'
+                    : `${Math.max(0, Math.round((analytics.dailyTargetHours - analytics.todayHours) * 10) / 10)}h remaining for today`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-5 rounded-card border bg-background/60 p-4">
+              <ProgressRing
+                value={analytics.weeklyProgressPct}
+                tone={
+                  analytics.weeklyProgressPct >= 100
+                    ? 'success'
+                    : analytics.weeklyProgressPct >= 50
+                      ? 'brand'
+                      : 'warning'
+                }
+                label={`${analytics.weeklyProgressPct}%`}
+                sublabel="7 Days"
+              />
+              <div className="min-w-0 space-y-1">
+                <p className="font-display text-sm font-semibold text-foreground">
+                  This Week&apos;s Target
+                </p>
+                <p className="text-lg font-bold tabular-nums text-foreground">
+                  {last7Hours}h / {analytics.weeklyTargetHours}h
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Based on {analytics.dailyTargetHours}h/day over the last 7 days
+                </p>
+              </div>
+            </div>
+          </div>
+        </SectionCard>
       )}
 
       {/* Weekly Chart + Subject Distribution Donut */}
@@ -376,7 +511,21 @@ export function ProductivityPage() {
             <EmptyState
               icon={BarChart3}
               title="No sessions in this window"
-              description="Log a study session below or complete a Plan My Day block to see your subject breakdown."
+              description="Generate today's study plan or log a manual session to see your subject distribution."
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Link to="/plan">
+                    <Button size="sm" variant="outline">
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Generate Plan
+                    </Button>
+                  </Link>
+                  <Button size="sm" variant="gradient" onClick={openLogSheet}>
+                    <Plus className="h-3.5 w-3.5" />
+                    Log Session
+                  </Button>
+                </div>
+              }
             />
           ) : (
             <div className="space-y-4">
@@ -510,123 +659,12 @@ export function ProductivityPage() {
         </SectionCard>
       )}
 
-      {/* Manual Session Logger + Session History */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <SectionCard
-          title="Log Study Session"
-          description="Completed Plan My Day blocks are also logged here automatically."
-          className="lg:col-span-4 lg:self-start"
-        >
-          <form onSubmit={handleSubmit((v) => createMutation.mutate(v))} className="space-y-4">
-            <div>
-              <Label htmlFor="ses-subject">Subject</Label>
-              <Select
-                id="ses-subject"
-                className={cn(
-                  errors.subjectId &&
-                    'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
-                )}
-                {...register('subjectId')}
-              >
-                {subjects.map((subj) => (
-                  <option key={subj.id} value={subj.id}>
-                    {subj.code} — {subj.name}
-                  </option>
-                ))}
-              </Select>
-              {errors.subjectId && (
-                <p className="mt-1 text-xs text-red-700 dark:text-destructive">
-                  {errors.subjectId.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <Label htmlFor="ses-duration">Duration (minutes)</Label>
-              <Input
-                id="ses-duration"
-                type="number"
-                min={5}
-                max={720}
-                className={cn(
-                  errors.durationMinutes &&
-                    'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
-                )}
-                {...register('durationMinutes', { valueAsNumber: true })}
-              />
-              {errors.durationMinutes && (
-                <p className="mt-1 text-xs text-red-700 dark:text-destructive">
-                  {errors.durationMinutes.message}
-                </p>
-              )}
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {DURATION_PRESETS.map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    onClick={() =>
-                      setValue('durationMinutes', mins, { shouldValidate: true })
-                    }
-                    className={cn(
-                      'rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                      durationWatch === mins
-                        ? 'border-primary bg-primary/15 text-primary'
-                        : 'bg-muted/50 text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {mins}m
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <Label htmlFor="ses-date">Date</Label>
-              <Input
-                id="ses-date"
-                type="date"
-                className={cn(
-                  errors.dateKey &&
-                    'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
-                )}
-                {...register('dateKey')}
-              />
-              {errors.dateKey && (
-                <p className="mt-1 text-xs text-red-700 dark:text-destructive">
-                  {errors.dateKey.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <Label htmlFor="ses-note">Topic / Note (optional)</Label>
-              <Input
-                id="ses-note"
-                placeholder="e.g., Solved B+ Tree deletion problems"
-                {...register('note')}
-              />
-            </div>
-
-            <Button
-              type="submit"
-              variant="gradient"
-              className="w-full"
-              disabled={createMutation.isPending}
-            >
-              {createMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="h-4 w-4" />
-              )}
-              Log Session
-            </Button>
-          </form>
-        </SectionCard>
-
-        <SectionCard
-          title="Session History"
-          description="Manual study logs and completed Plan My Day blocks."
-          action={
+      {/* Recent Sessions List */}
+      <SectionCard
+        title="Session History"
+        description="Manual study logs and completed Plan My Day blocks."
+        action={
+          <div className="flex flex-wrap items-center gap-2">
             <Select
               aria-label="Filter sessions by subject"
               className="w-44 sm:w-48"
@@ -643,106 +681,234 @@ export function ProductivityPage() {
                 </option>
               ))}
             </Select>
-          }
-          className="lg:col-span-8"
-        >
-          {sessionsQuery.isLoading ? (
-            <SkeletonCard lines={4} />
-          ) : sessionsQuery.isError ? (
-            <ErrorState
-              title="Could not load session history"
-              description="Unable to fetch your logged study sessions."
-              onRetry={() => void sessionsQuery.refetch()}
-            />
-          ) : sessions.length === 0 ? (
-            <EmptyState
-              icon={Clock}
-              title="No study sessions logged"
-              description="Use the session logger on the left or complete a study block in Plan My Day."
-            />
-          ) : (
-            <>
-              <div className="space-y-2.5">
-                {sessions.map((ses) => {
-                  const subj = subjectMap.get(ses.subjectId);
-                  return (
-                    <div
-                      key={ses.id}
-                      className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {subj && (
-                            <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-0.5 text-xs font-semibold">
-                              <span
-                                className="h-2 w-2 rounded-full"
-                                style={{ backgroundColor: subj.color }}
-                              />
-                              {subj.code}
-                            </span>
-                          )}
-                          <Badge variant={ses.source === 'plan' ? 'default' : 'secondary'}>
-                            {ses.source === 'plan' ? 'From Plan' : 'Manual'}
-                          </Badge>
-                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                            {ses.dateKey}
-                          </span>
-                        </div>
-                        <p className="truncate text-sm font-medium">
-                          {ses.note || subj?.name || 'Study Session'}
-                        </p>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
-                          <Clock className="h-3.5 w-3.5 text-primary" />
-                          {ses.durationMinutes}m
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Delete study session on ${ses.dateKey}`}
-                          onClick={() => setSessionToDelete(ses)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
+            <Button size="sm" variant="outline" onClick={openLogSheet}>
+              <Plus className="h-3.5 w-3.5" />
+              Log Session
+            </Button>
+          </div>
+        }
+      >
+        {sessionsQuery.isLoading ? (
+          <SkeletonCard lines={4} />
+        ) : sessionsQuery.isError ? (
+          <ErrorState
+            title="Could not load session history"
+            description="Unable to fetch your logged study sessions."
+            onRetry={() => void sessionsQuery.refetch()}
+          />
+        ) : sessions.length === 0 ? (
+          <EmptyState
+            icon={Clock}
+            title="No study sessions logged"
+            description="Generate today's plan and mark blocks done, or log a manual study session."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link to="/plan">
+                  <Button size="sm" variant="outline">
+                    <Wand2 className="h-3.5 w-3.5" />
+                    Generate Plan
+                  </Button>
+                </Link>
+                <Button size="sm" variant="gradient" onClick={openLogSheet}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Log Session
+                </Button>
               </div>
+            }
+          />
+        ) : (
+          <>
+            <div className="space-y-2.5">
+              {sessions.map((ses) => {
+                const subj = subjectMap.get(ses.subjectId);
+                return (
+                  <div
+                    key={ses.id}
+                    className="flex items-center justify-between gap-3 rounded-control border bg-background/60 p-3.5"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {subj && (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-0.5 text-xs font-semibold">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: subj.color }}
+                            />
+                            {subj.code}
+                          </span>
+                        )}
+                        <Badge variant={ses.source === 'plan' ? 'default' : 'secondary'}>
+                          {ses.source === 'plan' ? 'From Plan' : 'Manual'}
+                        </Badge>
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {ses.dateKey}
+                        </span>
+                      </div>
+                      <p className="truncate text-sm font-medium">
+                        {ses.note || subj?.name || 'Study Session'}
+                      </p>
+                    </div>
 
-              {meta && meta.totalPages > 1 && (
-                <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
-                  <span className="tabular-nums">
-                    Page {meta.page} of {meta.totalPages} ({meta.total} sessions)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={meta.page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      Prev
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={meta.page >= meta.totalPages}
-                      onClick={() => setPage((p) => p + 1)}
-                    >
-                      Next
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-sm font-semibold tabular-nums">
+                        <Clock className="h-3.5 w-3.5 text-primary" />
+                        {ses.durationMinutes}m
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete study session on ${ses.dateKey}`}
+                        onClick={() => setSessionToDelete(ses)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                      </Button>
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+
+            {meta && meta.totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
+                <span className="tabular-nums">
+                  Page {meta.page} of {meta.totalPages} ({meta.total} sessions)
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={meta.page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={meta.page >= meta.totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
+              </div>
+            )}
+          </>
+        )}
+      </SectionCard>
+
+      {/* Manual Log Session Side Sheet */}
+      <SideSheet
+        open={logSheetOpen}
+        onClose={() => setLogSheetOpen(false)}
+        title="Log Study Session"
+        description="Record a manual focus block. Completed Plan My Day blocks are also logged automatically."
+      >
+        <form onSubmit={handleSubmit((v) => createMutation.mutate(v))} className="space-y-4">
+          <div>
+            <Label htmlFor="ses-subject">Subject</Label>
+            <Select
+              id="ses-subject"
+              className={cn(
+                errors.subjectId &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
               )}
-            </>
-          )}
-        </SectionCard>
-      </div>
+              {...register('subjectId')}
+            >
+              {subjects.map((subj) => (
+                <option key={subj.id} value={subj.id}>
+                  {subj.code} — {subj.name}
+                </option>
+              ))}
+            </Select>
+            {errors.subjectId && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.subjectId.message}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="ses-duration">Duration (minutes)</Label>
+            <Input
+              id="ses-duration"
+              type="number"
+              min={5}
+              max={720}
+              className={cn(
+                errors.durationMinutes &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('durationMinutes', { valueAsNumber: true })}
+            />
+            {errors.durationMinutes && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.durationMinutes.message}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {DURATION_PRESETS.map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setValue('durationMinutes', mins, { shouldValidate: true })}
+                  className={cn(
+                    'rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                    durationWatch === mins
+                      ? 'border-primary bg-primary/15 text-primary'
+                      : 'bg-muted/50 text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="ses-date">Date</Label>
+            <Input
+              id="ses-date"
+              type="date"
+              className={cn(
+                errors.dateKey &&
+                  'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
+              )}
+              {...register('dateKey')}
+            />
+            {errors.dateKey && (
+              <p className="mt-1 text-xs text-red-700 dark:text-destructive">
+                {errors.dateKey.message}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="ses-note">Topic / Note (optional)</Label>
+            <Input
+              id="ses-note"
+              placeholder="e.g., Solved B+ Tree deletion problems"
+              {...register('note')}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 border-t pt-4">
+            <Button type="button" variant="outline" onClick={() => setLogSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="gradient" disabled={createMutation.isPending}>
+              {createMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              Log Session
+            </Button>
+          </div>
+        </form>
+      </SideSheet>
 
       <ConfirmDialog
         open={Boolean(sessionToDelete)}
