@@ -19,6 +19,8 @@ export interface UserProfile {
   timezone: string;
   defaultAttendanceTarget: number;
   dailyStudyTargetHours: number;
+  avatarUrl?: string;
+  authProvider?: 'local' | 'google' | 'both';
   createdAt: string;
   updatedAt: string;
 }

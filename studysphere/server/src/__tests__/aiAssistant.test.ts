@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { parseAndValidateQuizJson, sanitizeAiInput } from '../services/aiAssistant.service';
+import { describe, expect, it, vi } from 'vitest';
+import * as geminiConfig from '../config/gemini';
+import {
+  generateQuizWithAi,
+  parseAndValidateQuizJson,
+  sanitizeAiInput,
+} from '../services/aiAssistant.service';
 
 describe('aiAssistant.service quiz JSON validation', () => {
   it('accepts valid strict quiz JSON with 4 options, valid correctIndex, and modelAnswer', () => {
@@ -114,5 +119,48 @@ describe('aiAssistant.service quiz JSON validation', () => {
     const clean = sanitizeAiInput('  ```json\nBinary\u0000   Search\n\n\n\nTrees```  ', 20);
     expect(clean).toBe('json\nBinary Search\n\n');
     expect(clean.length).toBeLessThanOrEqual(20);
+  });
+
+  it('retries once when Gemini returns invalid quiz JSON and succeeds on the second attempt', async () => {
+    vi.restoreAllMocks();
+    const validPayload = JSON.stringify({
+      mcqs: [
+        {
+          id: 'mcq_1',
+          question: 'What is the worst-case lookup time of a balanced AVL tree?',
+          options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+          correctIndex: 1,
+          explanation: 'AVL height is O(log n), bounding lookup to O(log n).',
+        },
+      ],
+      shortAnswers: [
+        {
+          id: 'sa_1',
+          question: 'Why are AVL rotations needed after insertion?',
+          modelAnswer: 'Rotations restore the balance factor invariant of [-1, 1] at ancestor nodes.',
+          keyPoints: ['Balance factor [-1, 1]'],
+        },
+      ],
+    });
+
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: '{ invalid json' })
+      .mockResolvedValueOnce({ text: validPayload });
+
+    vi.spyOn(geminiConfig, 'getGeminiClient').mockReturnValue({
+      models: { generateContent },
+    } as never);
+    vi.spyOn(geminiConfig, 'getGeminiModelName').mockReturnValue('gemini-2.5-flash');
+
+    const result = await generateQuizWithAi('507f1f77bcf86cd799439011', {
+      topic: 'AVL Trees',
+      count: 3,
+      difficulty: 'medium',
+    });
+
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    expect(result.mcqs).toHaveLength(1);
+    expect(result.shortAnswers[0]!.modelAnswer).toContain('balance factor');
   });
 });

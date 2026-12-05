@@ -370,6 +370,17 @@ export function AiAssistantPage() {
       <div
         role="tablist"
         aria-label="AI Assistant modes"
+        onKeyDown={(e) => {
+          const order: AssistantTab[] = ['explain', 'summarize', 'quiz'];
+          const currentIdx = order.indexOf(activeTab);
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            setActiveTab(order[(currentIdx + 1) % order.length]!);
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            setActiveTab(order[(currentIdx - 1 + order.length) % order.length]!);
+          }
+        }}
         className="inline-flex w-full flex-wrap gap-1 rounded-card border bg-card p-1 shadow-orbit-sm sm:w-auto"
       >
         {[
