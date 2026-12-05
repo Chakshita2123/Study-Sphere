@@ -134,15 +134,15 @@ cp client/.env.example client/.env
 | `GEMINI_API_KEY` | Google Gemini API key (server-side only) | `AIza...` |
 | `GEMINI_MODEL` | Gemini model ID | `gemini-2.5-flash` |
 | `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID for verifying ID tokens (optional) | `...apps.googleusercontent.com` |
-| `CLIENT_URL` | Allowed CORS origin | `http://localhost:5173` |
+| `CLIENT_URL` | Allowed CORS origin in development (`development` / `test`) | `http://localhost:5173` |
 | `DEFAULT_TIMEZONE` | Default IANA timezone | `Asia/Kolkata` |
 | `PLANNER_END_OF_DAY` | Scheduler end-of-day cutoff (`HH:mm`) | `23:00` |
 | `SERVE_CLIENT` | Serve `client/dist` (`auto` \| `true` \| `false`) | `auto` |
 
-**`client/.env`**
+**`client/.env`** (local development only; production builds automatically use `/api/v1`)
 | Variable | Description | Default / Example |
 | :--- | :--- | :--- |
-| `VITE_API_BASE_URL` | Backend REST API base URL | `http://localhost:5000/api/v1` |
+| `VITE_API_URL` | Backend REST API base URL in local dev (`VITE_API_BASE_URL` also supported) | `http://localhost:5000/api/v1` |
 | `VITE_GOOGLE_CLIENT_ID` | Same Google OAuth Web Client ID (if omitted, Google button is hidden) | `...apps.googleusercontent.com` |
 
 ### Google Sign-In Setup (Optional — Google Identity Services)
@@ -153,7 +153,7 @@ cp client/.env.example client/.env
    - **Test users note**: While the app publishing status is **Testing**, add every Google email address you plan to demo or test with under **Test users**—otherwise Google will block those accounts with `Access blocked`.
 3. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
    - Application type: **Web application**
-   - **Authorised JavaScript origins**: add `http://localhost:5173` (for local Vite dev) and your production URL (e.g., `https://studysphere.embarko.app`).
+   - **Authorised JavaScript origins**: add `http://localhost:5173` (for local Vite dev) and your production URL (e.g., `https://studysphere.onrender.com`).
    - Authorised redirect URIs: not required because StudySphere uses Google Identity Services (ID token flow, no redirects).
 4. Copy the generated **Client ID** into both `server/.env` (`GOOGLE_CLIENT_ID`) and `client/.env` (`VITE_GOOGLE_CLIENT_ID`).
 
@@ -169,21 +169,37 @@ npm run seed
 # Run both backend (port 5000) and frontend (port 5173)
 npm run dev
 
-# Run backend unit tests and full typechecks
+# Run backend tests, client lint, and full typechecks
 npm test
+npm run lint
 npm run typecheck
 ```
 
-### 3. Production Build & Deployment (Embarko)
-StudySphere supports both **single-service deployment** (Express serving `client/dist`) and **split frontend/backend deployment**:
-```powershell
-npm run build
-npm start
-```
-- **Health check endpoint**: `GET /api/v1/health` returns `{ status: "ok", database: "connected", defaultTimezone: "Asia/Kolkata" }`.
-- **Embarko Hosting Environment Variables**:
-  - Backend service: set `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `GOOGLE_CLIENT_ID`, `CLIENT_URL=<your-frontend-url>`, `DEFAULT_TIMEZONE=Asia/Kolkata`, `SERVE_CLIENT=auto`.
-  - Frontend (if deployed separately): set `VITE_API_BASE_URL=<your-backend-url>/api/v1` and `VITE_GOOGLE_CLIENT_ID`.
+### 3. Deploy on Render (Single Web Service)
+StudySphere builds and runs as a single Node Web Service on Render: Express serves the compiled React app from `client/dist` on the same origin, routes `/api/v1/*` and `/health` to the backend (with JSON 404s for unknown `/api/*` paths), and sends all non-`/api` `GET` requests to `index.html`.
+
+- **Root Directory**: `studysphere` (or `.` if `studysphere/` is your Git repository root)
+- **Runtime**: `Node` (`>= 20`)
+- **Build Command**: `npm run build` *(installs and builds `client/`, then installs and builds `server/`)*
+- **Start Command**: `npm start` *(runs `node dist/server/src/index.js`)*
+- **Health Check Path**: `/health` *(both `/health` and `/api/v1/health` return `200` JSON)*
+
+#### Render Environment Variables
+| Variable | Required | Value / Notes |
+| :--- | :---: | :--- |
+| `NODE_ENV` | Yes | `production` (enables static client serving, disables dev-only CORS) |
+| `MONGODB_URI` | Yes | MongoDB Atlas connection string |
+| `JWT_SECRET` | Yes | Random secret (`>= 16` chars) |
+| `JWT_EXPIRES_IN` | No | `7d` (default) |
+| `GEMINI_MODEL` | Yes | `gemini-2.5-flash` (or your configured Gemini model ID) |
+| `GEMINI_API_KEY` | Recommended | Google Gemini API key (server-side only; Plan My Day falls back locally if omitted) |
+| `GOOGLE_CLIENT_ID` | Optional | Google OAuth Web Client ID for verifying ID tokens |
+| `VITE_GOOGLE_CLIENT_ID` | Optional | Same Google OAuth Client ID (inlined during `vite build`) |
+| `DEFAULT_TIMEZONE` | No | `Asia/Kolkata` (default) |
+| `PLANNER_END_OF_DAY` | No | `23:00` (default) |
+| `SERVE_CLIENT` | No | `auto` (default; automatically serves `client/dist` when `NODE_ENV=production`) |
+
+> Note: `PORT` is injected automatically by Render, and `CLIENT_URL` is not needed in production because frontend and API share the same origin (`CORS` is enabled only outside `production`).
 
 ---
 

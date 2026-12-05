@@ -8,8 +8,9 @@
     "dev": "node scripts/dev.mjs",
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",
-    "build": "npm run build --prefix server && npm run build --prefix client",
+    "build": "npm install --prefix client --include=dev && npm run build --prefix client && npm install --prefix server --include=dev && npm run build --prefix server",
     "start": "npm run start --prefix server",
+    "lint": "npm run lint --prefix client",
     "test": "npm test --prefix server",
     "typecheck": "npm run typecheck --prefix server && npm run typecheck --prefix client",
     "seed": "npm run seed --prefix server"

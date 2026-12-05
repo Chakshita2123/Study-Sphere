@@ -59,21 +59,24 @@ export function createApp() {
                 'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
                 'frame-src': ["'self'", 'https://accounts.google.com'],
                 'connect-src': ["'self'", 'https://accounts.google.com'],
-                'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com'],
+                'img-src': ["'self'", 'data:', 'blob:', 'https://*.googleusercontent.com'],
               },
             },
           }
         : undefined,
     ),
   );
-  app.use(
-    cors({
-      origin: env.CLIENT_URL,
-      credentials: true,
-    }),
-  );
+  if (env.NODE_ENV !== 'production') {
+    app.use(
+      cors({
+        origin: env.CLIENT_URL,
+        credentials: true,
+      }),
+    );
+  }
   app.use(express.json({ limit: '1mb' }));
 
+  app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/dashboard', dashboardRouter);
@@ -90,7 +93,7 @@ export function createApp() {
   if (clientDistDir) {
     app.use(express.static(clientDistDir));
     app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/')) {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
         next();
         return;
       }

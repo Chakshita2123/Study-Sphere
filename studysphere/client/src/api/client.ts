@@ -1,7 +1,11 @@
 import type { ApiErrorDetail, ApiResponse, PaginationMeta } from '@shared/types/api';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || 'http://localhost:5000/api/v1';
+const devApiBase =
+  import.meta.env.VITE_API_URL?.trim() ||
+  import.meta.env.VITE_API_BASE_URL?.trim() ||
+  'http://localhost:5000/api/v1';
+
+export const API_BASE_URL = import.meta.env.PROD ? '/api/v1' : devApiBase.replace(/\/$/, '');
 
 const TOKEN_STORAGE_KEY = 'studysphere_access_token';
 
