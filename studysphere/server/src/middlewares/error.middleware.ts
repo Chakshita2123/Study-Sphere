@@ -26,8 +26,10 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     code = 'UPLOAD_ERROR';
     message =
       err.code === 'LIMIT_FILE_SIZE'
-        ? 'PDF file exceeds the 10 MB size limit'
-        : err.message;
+        ? 'Uploaded file exceeds the 10 MB size limit'
+        : err.code === 'LIMIT_UNEXPECTED_FILE'
+          ? 'Only one file may be uploaded per request'
+          : err.message;
   } else if (err instanceof ZodError) {
     statusCode = 400;
     code = 'VALIDATION_ERROR';

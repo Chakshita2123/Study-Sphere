@@ -32,6 +32,7 @@ import type {
 import { explainTopicApi, generateQuizApi, summarizeTextApi } from '../api/ai.api';
 import { ApiClientError } from '../api/client';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { StudyMaterialDropzone } from '../components/ai/StudyMaterialDropzone';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -53,21 +54,20 @@ type QuizStepItem =
   | { kind: 'short'; item: AiShortAnswerItem; index: number };
 
 const explainSchema = z.object({
-  topic: z.string().trim().min(2, 'Enter a topic (at least 2 characters)').max(200),
+  topic: z.string().trim().max(200),
+  instruction: z.string().trim().max(300),
   level: z.enum(['simple', 'detailed']),
 });
 
 const summarizeSchema = z.object({
-  text: z
-    .string()
-    .trim()
-    .min(40, 'Paste at least 40 characters of notes to summarise')
-    .max(15000, 'Text must be under 15,000 characters'),
+  text: z.string().trim().max(15000, 'Text must be under 15,000 characters'),
+  instruction: z.string().trim().max(300),
   style: z.enum(['short', 'bullets', 'exam-notes']),
 });
 
 const quizSchema = z.object({
   topic: z.string().trim().max(200),
+  instruction: z.string().trim().max(300),
   count: z.number().int().min(3, 'Minimum 3 questions').max(10, 'Maximum 10 questions'),
   difficulty: z.enum(['easy', 'medium', 'hard']),
 });
@@ -90,6 +90,30 @@ function getFriendlyAiError(error: unknown, fallback: string): { title: string; 
       return {
         title: 'AI assistant unavailable',
         description: error.message || 'The AI service is currently unavailable. Please try again later.',
+      };
+    }
+    if (error.code === 'MATERIAL_NO_TEXT') {
+      return {
+        title: 'No readable text found',
+        description: error.message,
+      };
+    }
+    if (error.code === 'MATERIAL_ENCRYPTED') {
+      return {
+        title: 'File is password-protected',
+        description: error.message,
+      };
+    }
+    if (error.code === 'MATERIAL_TOO_LARGE' || error.code === 'UPLOAD_ERROR') {
+      return {
+        title: 'Upload limit exceeded',
+        description: error.message,
+      };
+    }
+    if (error.code === 'MATERIAL_UNSUPPORTED' || error.code === 'MATERIAL_EMPTY') {
+      return {
+        title: 'Invalid study material',
+        description: error.message,
       };
     }
     return {
@@ -159,6 +183,7 @@ export function AiAssistantPage() {
 
   const [activeTab, setActiveTab] = useState<AssistantTab>('explain');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const subjectsQuery = useQuery({ queryKey: subjectKeys.all, queryFn: listSubjectsApi });
@@ -176,17 +201,17 @@ export function AiAssistantPage() {
 
   const explainForm = useForm<ExplainFormValues>({
     resolver: zodResolver(explainSchema),
-    defaultValues: { topic: '', level: 'simple' },
+    defaultValues: { topic: '', instruction: '', level: 'simple' },
   });
 
   const summarizeForm = useForm<SummarizeFormValues>({
     resolver: zodResolver(summarizeSchema),
-    defaultValues: { text: '', style: 'bullets' },
+    defaultValues: { text: '', instruction: '', style: 'bullets' },
   });
 
   const quizForm = useForm<QuizFormValues>({
     resolver: zodResolver(quizSchema),
-    defaultValues: { topic: '', count: 5, difficulty: 'medium' },
+    defaultValues: { topic: '', instruction: '', count: 5, difficulty: 'medium' },
   });
 
   // Support deep links such as /assistant?tab=quiz&subjectId=...&topic=...
@@ -236,11 +261,20 @@ export function AiAssistantPage() {
 
   const explainMutation = useMutation({
     mutationFn: (values: ExplainFormValues) => {
+      if (!attachedFile && values.topic.trim().length < 2) {
+        throw new ApiClientError(
+          400,
+          'Enter a topic (at least 2 characters) or upload study material.',
+          'VALIDATION_ERROR',
+        );
+      }
       setExplainLevelUsed(values.level);
       return explainTopicApi({
         subjectId: selectedSubjectId || undefined,
-        topic: values.topic,
+        topic: values.topic.trim() || undefined,
+        instruction: values.instruction.trim() || undefined,
         level: values.level,
+        file: attachedFile ?? undefined,
       });
     },
     onSuccess: (data) => setExplainResult(data),
@@ -251,12 +285,22 @@ export function AiAssistantPage() {
   });
 
   const summarizeMutation = useMutation({
-    mutationFn: (values: SummarizeFormValues) =>
-      summarizeTextApi({
+    mutationFn: (values: SummarizeFormValues) => {
+      if (!attachedFile && values.text.trim().length < 40) {
+        throw new ApiClientError(
+          400,
+          'Paste at least 40 characters of notes or upload study material.',
+          'VALIDATION_ERROR',
+        );
+      }
+      return summarizeTextApi({
         subjectId: selectedSubjectId || undefined,
-        text: values.text,
+        text: values.text.trim() || undefined,
+        instruction: values.instruction.trim() || undefined,
         style: values.style,
-      }),
+        file: attachedFile ?? undefined,
+      });
+    },
     onSuccess: (data) => setSumResult(data),
     onError: (err) => {
       const info = getFriendlyAiError(err, 'Please try again.');
@@ -266,10 +310,10 @@ export function AiAssistantPage() {
 
   const quizMutation = useMutation({
     mutationFn: (values: QuizFormValues) => {
-      if (!selectedSubjectId && values.topic.trim().length < 2) {
+      if (!attachedFile && !selectedSubjectId && values.topic.trim().length < 2) {
         throw new ApiClientError(
           400,
-          'Select a subject or enter a topic (at least 2 characters).',
+          'Select a subject, enter a topic (at least 2 characters), or upload study material.',
           'VALIDATION_ERROR',
         );
       }
@@ -277,8 +321,10 @@ export function AiAssistantPage() {
       return generateQuizApi({
         subjectId: selectedSubjectId || undefined,
         topic: values.topic.trim() || undefined,
+        instruction: values.instruction.trim() || undefined,
         count: values.count,
         difficulty: values.difficulty,
+        file: attachedFile ?? undefined,
       });
     },
     onSuccess: (data) => {
@@ -339,7 +385,7 @@ export function AiAssistantPage() {
       <PageHeader
         eyebrow="Gemini Study Companion"
         title="AI Assistant"
-        description="Pick an optional subject context and switch between Explain, Summarise, and Interactive Quiz modes."
+        description="Upload slides, PDFs, or photos—or enter a topic—to Explain, Summarise, or Quiz yourself."
         actions={
           <div className="w-full sm:w-64">
             <Select
@@ -416,18 +462,31 @@ export function AiAssistantPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <SectionCard
             title="Concept Explainer"
-            description="Get a structured explanation, key takeaways, worked example, and common exam trap."
+            description="Upload study material or enter a topic for an explanation, worked example, and key points."
             className="lg:col-span-5 lg:self-start"
           >
             <form
               onSubmit={explainForm.handleSubmit((v) => explainMutation.mutate(v))}
               className="space-y-4"
             >
+              <StudyMaterialDropzone
+                file={attachedFile}
+                onFileChange={setAttachedFile}
+                disabled={explainMutation.isPending}
+              />
+
               <div>
-                <Label htmlFor="exp-topic">Topic or Concept</Label>
+                <Label htmlFor="exp-topic">
+                  Topic or Concept{' '}
+                  {attachedFile && <span className="font-normal text-muted-foreground">(optional)</span>}
+                </Label>
                 <Input
                   id="exp-topic"
-                  placeholder="e.g., Banker's Algorithm for Deadlock Avoidance"
+                  placeholder={
+                    attachedFile
+                      ? 'Optional topic (e.g., Deadlock Avoidance)'
+                      : "e.g., Banker's Algorithm for Deadlock Avoidance"
+                  }
                   className={cn(
                     explainForm.formState.errors.topic &&
                       'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
@@ -439,6 +498,18 @@ export function AiAssistantPage() {
                     {explainForm.formState.errors.topic.message}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <Label htmlFor="exp-instruction">
+                  What do you want from this material?{' '}
+                  <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="exp-instruction"
+                  placeholder='e.g., "Explain slide 4" or "I don&apos;t understand the proof"'
+                  {...explainForm.register('instruction')}
+                />
               </div>
 
               <div>
@@ -458,12 +529,12 @@ export function AiAssistantPage() {
                 {explainMutation.isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Explaining Concept...
+                    {attachedFile ? 'Reading your material...' : 'Explaining Concept...'}
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    Explain Topic
+                    Explain
                   </>
                 )}
               </Button>
@@ -472,7 +543,15 @@ export function AiAssistantPage() {
 
           <div className="lg:col-span-7">
             {explainMutation.isPending ? (
-              <SkeletonCard lines={5} />
+              <div className="space-y-3">
+                {attachedFile && (
+                  <div className="flex items-center gap-2 rounded-control border border-primary/25 bg-primary/[0.04] px-4 py-2.5 text-xs font-medium text-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span>Reading your material ({attachedFile.name})...</span>
+                  </div>
+                )}
+                <SkeletonCard lines={5} />
+              </div>
             ) : explainMutation.isError ? (
               (() => {
                 const errInfo = getFriendlyAiError(
@@ -492,8 +571,8 @@ export function AiAssistantPage() {
             ) : !explainResult ? (
               <EmptyState
                 icon={Lightbulb}
-                title="Ask about any syllabus topic"
-                description="Choose an optional subject above and enter a concept to get formatted markdown notes and worked examples."
+                title="Ask about any syllabus topic or file"
+                description="Upload a PDF, image, PPTX, DOCX, or TXT—or type a concept—to get formatted markdown notes and worked examples."
               />
             ) : (
               <Card>
@@ -568,13 +647,19 @@ export function AiAssistantPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <SectionCard
             title="Notes Summariser"
-            description="Paste lecture slides, textbook paragraphs, or handouts for crisp revision."
+            description="Upload lecture slides/PDFs or paste excerpts for crisp revision notes."
             className="lg:col-span-5 lg:self-start"
           >
             <form
               onSubmit={summarizeForm.handleSubmit((v) => summarizeMutation.mutate(v))}
               className="space-y-4"
             >
+              <StudyMaterialDropzone
+                file={attachedFile}
+                onFileChange={setAttachedFile}
+                disabled={summarizeMutation.isPending}
+              />
+
               <div>
                 <Label htmlFor="sum-style">Summary Style</Label>
                 <Select id="sum-style" {...summarizeForm.register('style')}>
@@ -585,9 +670,22 @@ export function AiAssistantPage() {
               </div>
 
               <div>
+                <Label htmlFor="sum-instruction">
+                  What do you want from this material?{' '}
+                  <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="sum-instruction"
+                  placeholder='e.g., "Focus on formulas from slides 5–10"'
+                  {...summarizeForm.register('instruction')}
+                />
+              </div>
+
+              <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <Label htmlFor="sum-text" className="mb-0">
-                    Pasted Study Text
+                    Pasted Study Text{' '}
+                    {attachedFile && <span className="font-normal text-muted-foreground">(optional)</span>}
                   </Label>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {sumTextWatch.length}/15000
@@ -595,8 +693,12 @@ export function AiAssistantPage() {
                 </div>
                 <Textarea
                   id="sum-text"
-                  rows={8}
-                  placeholder="Paste lecture notes or reading material here (min 40 characters)..."
+                  rows={6}
+                  placeholder={
+                    attachedFile
+                      ? 'Optional extra text (or leave blank to summarise your uploaded file)...'
+                      : 'Paste lecture notes or reading material here (min 40 characters)...'
+                  }
                   className={cn(
                     summarizeForm.formState.errors.text &&
                       'border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20',
@@ -619,12 +721,12 @@ export function AiAssistantPage() {
                 {summarizeMutation.isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Summarising Notes...
+                    {attachedFile ? 'Reading your material...' : 'Summarising Notes...'}
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    Summarise Notes
+                    Summarise
                   </>
                 )}
               </Button>
@@ -633,12 +735,20 @@ export function AiAssistantPage() {
 
           <div className="lg:col-span-7">
             {summarizeMutation.isPending ? (
-              <SkeletonCard lines={5} />
+              <div className="space-y-3">
+                {attachedFile && (
+                  <div className="flex items-center gap-2 rounded-control border border-primary/25 bg-primary/[0.04] px-4 py-2.5 text-xs font-medium text-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span>Reading your material ({attachedFile.name})...</span>
+                  </div>
+                )}
+                <SkeletonCard lines={5} />
+              </div>
             ) : summarizeMutation.isError ? (
               (() => {
                 const errInfo = getFriendlyAiError(
                   summarizeMutation.error,
-                  'Unable to process your notes right now. Try again.',
+                  'Unable to process your material right now. Try again.',
                 );
                 return (
                   <ErrorState
@@ -653,7 +763,7 @@ export function AiAssistantPage() {
             ) : !sumResult ? (
               <EmptyState
                 icon={FileText}
-                title="Paste notes to distill key takeaways"
+                title="Upload material or paste notes"
                 description="Get a formatted synthesis, key takeaways, and definitions for fast exam revision."
               />
             ) : (
@@ -732,16 +842,25 @@ export function AiAssistantPage() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <SectionCard
             title="Practice Quiz Generator"
-            description="Generate an interactive step-by-step quiz by subject or topic."
+            description="Generate an interactive step-by-step quiz from uploaded material, subject, or topic."
             className="lg:col-span-4 lg:self-start"
           >
             <form
               onSubmit={quizForm.handleSubmit((v) => quizMutation.mutate(v))}
               className="space-y-4"
             >
+              <StudyMaterialDropzone
+                file={attachedFile}
+                onFileChange={setAttachedFile}
+                disabled={quizMutation.isPending}
+              />
+
               <div>
                 <Label htmlFor="quiz-topic">
-                  Topic {selectedSubjectId ? '(optional)' : '(required if no subject selected)'}
+                  Topic{' '}
+                  {attachedFile || selectedSubjectId
+                    ? '(optional)'
+                    : '(required if no subject or file)'}
                 </Label>
                 <Input
                   id="quiz-topic"
@@ -753,6 +872,18 @@ export function AiAssistantPage() {
                     {quizForm.formState.errors.topic.message}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <Label htmlFor="quiz-instruction">
+                  What do you want from this material?{' '}
+                  <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="quiz-instruction"
+                  placeholder='e.g., "Quiz me on page 3 numericals"'
+                  {...quizForm.register('instruction')}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -795,7 +926,7 @@ export function AiAssistantPage() {
                 {quizMutation.isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Generating Quiz...
+                    {attachedFile ? 'Reading your material...' : 'Generating Quiz...'}
                   </>
                 ) : (
                   <>
@@ -810,6 +941,12 @@ export function AiAssistantPage() {
           <div className="space-y-4 lg:col-span-8">
             {quizMutation.isPending ? (
               <div className="space-y-4">
+                {attachedFile && (
+                  <div className="flex items-center gap-2 rounded-control border border-primary/25 bg-primary/[0.04] px-4 py-2.5 text-xs font-medium text-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <span>Reading your material ({attachedFile.name})...</span>
+                  </div>
+                )}
                 <SkeletonCard lines={4} />
                 <SkeletonCard lines={2} />
               </div>
@@ -831,7 +968,7 @@ export function AiAssistantPage() {
               <EmptyState
                 icon={BookOpenCheck}
                 title="Test yourself before exams"
-                description="Choose a subject or enter a topic on the left to start an interactive one-question-at-a-time practice quiz."
+                description="Upload study material, choose a subject, or enter a topic on the left to start an interactive one-question-at-a-time quiz."
               />
             ) : quizSummaryOpen ? (
               /* End-of-Quiz Score Summary */

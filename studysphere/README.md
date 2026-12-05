@@ -25,7 +25,12 @@ StudySphere solves this by linking **Attendance, Assignments, Timetable, Exams, 
 - **Timetable & Exams**: Monday–Saturday lecture/lab grid with overlap detection, exam countdowns with weightage, and weekly study-hour targets per subject.
 - **Plan My Day (Signature Hybrid Feature)**: Deterministic multi-factor scoring + timetable-aware time-block packing paired with a strict-JSON Gemini refinement layer and instant fallback.
 - **Productivity Tracker**: Weekly study hours bar chart, per-subject donut distribution, daily & weekly target rings, active study streak counter, best day metric, manual session side sheet, and automatic logging from completed Plan My Day blocks.
-- **AI Study Assistant**: Concept Explainer (`simple` / `detailed`), Notes Summariser (`short` / `bullets` / `exam-notes`), and an interactive one-question-at-a-time Quiz Mode with instant feedback, answer reveal, retry, and deep links from subjects and revision blocks.
+- **AI Study Assistant**: Concept Explainer (`simple` / `detailed`), Notes Summariser (`short` / `bullets` / `exam-notes`), and an interactive one-question-at-a-time Quiz Mode with instant feedback, answer reveal, retry, deep links from subjects and revision blocks, and **in-memory study-material upload** (PDF, PNG, JPG/JPEG, WEBP, PPTX, DOCX, TXT).
+
+### Study-Material Upload (AI Assistant)
+- **Supported formats**: `PDF`, `PNG`, `JPG/JPEG`, `WEBP`, `PPTX` (with slide numbers preserved), `DOCX`, and `TXT`.
+- **Limits & security**: `10 MB` max per file, 1 file per request, `60`-page cap on PDFs, `45,000`-character cap on extracted Office/text content, and strict **magic-byte validation** (not extension/MIME alone).
+- **Privacy**: Uploaded files are buffered in memory via `multer.memoryStorage()`, sent directly to Gemini or extracted on the fly, and immediately discarded—**files are never written to disk or stored in MongoDB**.
 
 ---
 
@@ -128,10 +133,29 @@ cp client/.env.example client/.env
 | `JWT_EXPIRES_IN` | JWT lifetime | `7d` |
 | `GEMINI_API_KEY` | Google Gemini API key (server-side only) | `AIza...` |
 | `GEMINI_MODEL` | Gemini model ID | `gemini-2.5-flash` |
+| `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID for verifying ID tokens (optional) | `...apps.googleusercontent.com` |
 | `CLIENT_URL` | Allowed CORS origin | `http://localhost:5173` |
 | `DEFAULT_TIMEZONE` | Default IANA timezone | `Asia/Kolkata` |
 | `PLANNER_END_OF_DAY` | Scheduler end-of-day cutoff (`HH:mm`) | `23:00` |
 | `SERVE_CLIENT` | Serve `client/dist` (`auto` \| `true` \| `false`) | `auto` |
+
+**`client/.env`**
+| Variable | Description | Default / Example |
+| :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | Backend REST API base URL | `http://localhost:5000/api/v1` |
+| `VITE_GOOGLE_CLIENT_ID` | Same Google OAuth Web Client ID (if omitted, Google button is hidden) | `...apps.googleusercontent.com` |
+
+### Google Sign-In Setup (Optional — Google Identity Services)
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
+2. Go to **APIs & Services → OAuth consent screen**:
+   - Choose **External** (or Internal for Workspace domains), enter app name **StudySphere**, support email, and developer contact email.
+   - Add scopes `email`, `profile`, and `openid`.
+   - **Test users note**: While the app publishing status is **Testing**, add every Google email address you plan to demo or test with under **Test users**—otherwise Google will block those accounts with `Access blocked`.
+3. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - **Authorised JavaScript origins**: add `http://localhost:5173` (for local Vite dev) and your production URL (e.g., `https://studysphere.embarko.app`).
+   - Authorised redirect URIs: not required because StudySphere uses Google Identity Services (ID token flow, no redirects).
+4. Copy the generated **Client ID** into both `server/.env` (`GOOGLE_CLIENT_ID`) and `client/.env` (`VITE_GOOGLE_CLIENT_ID`).
 
 ### 2. Install, Seed, Run & Test
 From `studysphere/`:
@@ -158,8 +182,8 @@ npm start
 ```
 - **Health check endpoint**: `GET /api/v1/health` returns `{ status: "ok", database: "connected", defaultTimezone: "Asia/Kolkata" }`.
 - **Embarko Hosting Environment Variables**:
-  - Backend service: set `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `CLIENT_URL=<your-frontend-url>`, `DEFAULT_TIMEZONE=Asia/Kolkata`, `SERVE_CLIENT=auto`.
-  - Frontend (if deployed separately): set `VITE_API_BASE_URL=<your-backend-url>/api/v1`.
+  - Backend service: set `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `GOOGLE_CLIENT_ID`, `CLIENT_URL=<your-frontend-url>`, `DEFAULT_TIMEZONE=Asia/Kolkata`, `SERVE_CLIENT=auto`.
+  - Frontend (if deployed separately): set `VITE_API_BASE_URL=<your-backend-url>/api/v1` and `VITE_GOOGLE_CLIENT_ID`.
 
 ---
 
@@ -168,7 +192,7 @@ npm start
 | Module | Endpoints | Auth & Protection |
 | :--- | :--- | :--- |
 | **Health** | `GET /health` | Public |
-| **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/profile` | Rate-limited auth; JWT required on `/me`, `/profile`, `/logout` |
+| **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/google`, `POST /auth/logout`, `GET /auth/me`, `PATCH /auth/profile` | Rate-limited auth; JWT required on `/me`, `/profile`, `/logout` |
 | **Dashboard** | `GET /dashboard` | JWT required; scoped to `req.user.id` |
 | **Subjects** | `GET /subjects`, `POST /subjects`, `PATCH /subjects/:id`, `DELETE /subjects/:id` | JWT + Zod |
 | **Attendance** | `GET /attendance/summary`, `GET /attendance`, `POST /attendance`, `PATCH /attendance/:id`, `DELETE /attendance/:id` | JWT + Zod |

@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { objectIdSchema } from './subject.validator';
 
+const optionalObjectId = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  objectIdSchema.optional(),
+);
+
 export const aiExplainBodySchema = z.object({
-  subjectId: objectIdSchema.optional(),
-  topic: z.string().trim().min(2, 'Enter a topic to explain').max(200),
+  subjectId: optionalObjectId,
+  topic: z.string().trim().max(200).optional(),
+  instruction: z.string().trim().max(300).optional(),
   level: z
     .enum(['simple', 'detailed', 'beginner', 'intermediate', 'exam_prep'])
     .optional()
@@ -11,37 +17,31 @@ export const aiExplainBodySchema = z.object({
 });
 
 export const aiSummarizeBodySchema = z.object({
-  subjectId: objectIdSchema.optional(),
+  subjectId: optionalObjectId,
   text: z
     .string()
     .trim()
-    .min(40, 'Paste at least 40 characters of study text to summarize')
-    .max(15000, 'Text exceeds 15,000 character limit'),
+    .max(15000, 'Text exceeds 15,000 character limit')
+    .optional(),
+  instruction: z.string().trim().max(300).optional(),
   style: z.enum(['short', 'bullets', 'exam-notes']).optional(),
   format: z.enum(['bullets', 'cornell', 'quick_revision']).optional(),
 });
 
-export const aiQuizBodySchema = z
-  .object({
-    subjectId: objectIdSchema.optional(),
-    topic: z.string().trim().max(200).optional(),
-    count: z.coerce
-      .number()
-      .int()
-      .min(3, 'Minimum 3 questions')
-      .max(10, 'Maximum 10 questions')
-      .optional(),
-    difficulty: z.enum(['easy', 'medium', 'hard']).optional().default('medium'),
-    mcqCount: z.coerce.number().int().min(1).max(10).optional(),
-    shortAnswerCount: z.coerce.number().int().min(1).max(6).optional(),
-  })
-  .refine(
-    (data) => Boolean(data.subjectId || (data.topic && data.topic.trim().length >= 2)),
-    {
-      message: 'Select a subject or enter a topic (at least 2 characters)',
-      path: ['topic'],
-    },
-  );
+export const aiQuizBodySchema = z.object({
+  subjectId: optionalObjectId,
+  topic: z.string().trim().max(200).optional(),
+  instruction: z.string().trim().max(300).optional(),
+  count: z.coerce
+    .number()
+    .int()
+    .min(3, 'Minimum 3 questions')
+    .max(10, 'Maximum 10 questions')
+    .optional(),
+  difficulty: z.enum(['easy', 'medium', 'hard']).optional().default('medium'),
+  mcqCount: z.coerce.number().int().min(1).max(10).optional(),
+  shortAnswerCount: z.coerce.number().int().min(1).max(6).optional(),
+});
 
 export const aiExplainOutputSchema = z.object({
   explanation: z.string().trim().min(10),
