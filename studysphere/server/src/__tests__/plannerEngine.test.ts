@@ -111,7 +111,7 @@ describe('Plan My Day deterministic scorer and packer', () => {
       exams: [],
     });
 
-    const blocks = packTasksIntoBlocks({
+    const { blocks } = packTasksIntoBlocks({
       rankedTasks: ranked,
       availableHours: 2.5, // 150 minutes
       startMinutes: 14 * 60, // 14:00

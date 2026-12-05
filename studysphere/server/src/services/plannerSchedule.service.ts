@@ -68,6 +68,23 @@ export function roundUpTo15Minutes(minutes: number): number {
   return Math.ceil(minutes / 15) * 15;
 }
 
+export function recalculateBlockTimestamps(
+  blocks: PackedStudyBlock[],
+  startMinutes: number,
+): PackedStudyBlock[] {
+  let cursor = startMinutes;
+  return blocks.map((block) => {
+    const startTime = formatMinutesToHHmm(cursor);
+    const endTime = formatMinutesToHHmm(cursor + block.durationMinutes);
+    cursor += block.durationMinutes;
+    return {
+      ...block,
+      startTime,
+      endTime,
+    };
+  });
+}
+
 /**
  * Computes free time windows between `startMinutes` and `endOfDayMinutes`,
  * excluding today's scheduled class slots.

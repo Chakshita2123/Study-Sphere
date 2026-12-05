@@ -71,7 +71,7 @@ export function TimetablePage() {
 
   const subjectsQuery = useQuery({ queryKey: subjectKeys.all, queryFn: listSubjectsApi });
   const timetableQuery = useQuery({ queryKey: timetableKeys.all, queryFn: listTimetableApi });
-  const examsQuery = useQuery({ queryKey: examKeys.all, queryFn: listExamsApi });
+  const examsQuery = useQuery({ queryKey: examKeys.all, queryFn: () => listExamsApi() });
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, SubjectDto>();
