@@ -22,12 +22,14 @@ import {
   getStoredToken,
   setStoredToken,
   setUnauthorizedHandler,
+  ApiClientError,
 } from '../api/client';
 
 interface AuthContextValue {
   user: UserProfile | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  apiUnreachable: boolean;
   login: (payload: LoginPayload) => Promise<UserProfile>;
   register: (payload: RegisterPayload) => Promise<UserProfile>;
   logout: () => Promise<void>;
@@ -41,10 +43,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUserState] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
+  const [apiUnreachable, setApiUnreachable] = useState<boolean>(false);
 
   const clearSession = useCallback(() => {
     clearStoredToken();
     setUserState(null);
+    setApiUnreachable(false);
     queryClient.clear();
   }, [queryClient]);
 
@@ -57,15 +61,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const token = getStoredToken();
     if (!token) {
       setUserState(null);
+      setApiUnreachable(false);
       setIsLoading(false);
       return;
     }
 
+    setIsLoading(true);
     try {
       const profile = await getMeApi();
       setUserState(profile);
-    } catch {
-      clearSession();
+      setApiUnreachable(false);
+    } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 0 || err.status >= 500)) {
+        setApiUnreachable(true);
+      } else {
+        clearSession();
+      }
     } finally {
       setIsLoading(false);
     }
@@ -79,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await loginApi(payload);
     setStoredToken(result.token);
     setUserState(result.user);
+    setApiUnreachable(false);
     return result.user;
   }, []);
 
@@ -86,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await registerApi(payload);
     setStoredToken(result.token);
     setUserState(result.user);
+    setApiUnreachable(false);
     return result.user;
   }, []);
 
@@ -110,13 +123,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isLoading,
       isAuthenticated: Boolean(user),
+      apiUnreachable,
       login,
       register,
       logout,
       setUser,
       refreshUser,
     }),
-    [user, isLoading, login, register, logout, setUser, refreshUser],
+    [user, isLoading, apiUnreachable, login, register, logout, setUser, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

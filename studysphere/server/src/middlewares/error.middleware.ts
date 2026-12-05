@@ -47,7 +47,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   } else if (err instanceof mongoose.Error.CastError) {
     statusCode = 400;
     code = 'INVALID_ID';
-    message = `Invalid ${err.path}: ${String(err.value)}`;
+    message = 'Invalid identifier format';
   } else if (
     typeof err === 'object' &&
     err !== null &&
