@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   Sparkles,
+  Timer,
   Trash2,
   Trophy,
   Wand2,
@@ -41,6 +42,7 @@ import {
 } from '../api/sessions.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
 import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
+import { FocusTimerCard } from '../components/pomodoro/FocusTimerCard';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
@@ -248,16 +250,24 @@ export function ProductivityPage() {
 
   if (subjects.length === 0) {
     return (
-      <EmptyState
-        icon={BarChart3}
-        title="Add a subject to start tracking study hours and streaks."
-        action={
-          <Link to="/attendance">
-            <Button variant="gradient">Add your first subject</Button>
-          </Link>
-        }
-        secondaryAction={<LoadSampleDataAction />}
-      />
+      <div className="space-y-8">
+        <PageHeader
+          eyebrow="Focus Analytics"
+          title="Productivity & Focus"
+          description="Run focused Pomodoro rounds or add subjects to unlock study charts and streaks."
+        />
+        <FocusTimerCard subjects={[]} roundsTodayFromServer={analytics?.focusRoundsToday} />
+        <EmptyState
+          icon={BarChart3}
+          title="Add a subject to start tracking study hours and streaks."
+          action={
+            <Link to="/attendance">
+              <Button variant="gradient">Add your first subject</Button>
+            </Link>
+          }
+          secondaryAction={<LoadSampleDataAction />}
+        />
+      </div>
     );
   }
 
@@ -314,52 +324,88 @@ export function ProductivityPage() {
         }
       />
 
+      {/* Focus Timer Card */}
+      <FocusTimerCard subjects={subjects} roundsTodayFromServer={analytics?.focusRoundsToday} />
+
       {/* KPI Row */}
       {analytics && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label={`Last ${days} Days`}
-            value={`${analytics.totalHours}h`}
-            helper={`${analytics.totalMinutes} minutes focused`}
-            icon={Clock}
-            tone="info"
-          />
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard
+              label={`Last ${days} Days`}
+              value={`${analytics.totalHours}h`}
+              helper={`${analytics.totalMinutes} minutes focused`}
+              icon={Clock}
+              tone="info"
+            />
 
-          <StatCard
-            label="Study Streak"
-            value={`${analytics.streakDays}d`}
-            helper={
-              analytics.streakDays > 0
-                ? 'Consecutive active study days'
-                : 'Log a session today to start a streak'
-            }
-            icon={Flame}
-            tone={analytics.streakDays > 0 ? 'warning' : 'default'}
-          />
+            <StatCard
+              label="Study Streak"
+              value={`${analytics.streakDays}d`}
+              helper={
+                analytics.streakDays > 0
+                  ? 'Consecutive active study days'
+                  : 'Log a session today to start a streak'
+              }
+              icon={Flame}
+              tone={analytics.streakDays > 0 ? 'warning' : 'default'}
+            />
 
-          <StatCard
-            label={`Best Day (${days}d)`}
-            value={bestDay ? `${bestDay.hours}h` : '—'}
-            helper={
-              bestDay
-                ? `${bestDay.label} · ${bestDay.minutes} minutes`
-                : 'No study sessions in this window'
-            }
-            icon={Sparkles}
-            tone={bestDay ? 'success' : 'default'}
-          />
+            <StatCard
+              label={`Best Day (${days}d)`}
+              value={bestDay ? `${bestDay.hours}h` : '—'}
+              helper={
+                bestDay
+                  ? `${bestDay.label} · ${bestDay.minutes} minutes`
+                  : 'No study sessions in this window'
+              }
+              icon={Sparkles}
+              tone={bestDay ? 'success' : 'default'}
+            />
 
-          <StatCard
-            label={`Top Subject (${days}d)`}
-            value={topSubject && topSubject.minutes > 0 ? topSubject.subjectCode : '—'}
-            helper={
-              topSubject && topSubject.minutes > 0
-                ? `${topSubject.hours}h · ${topSubject.subjectName}`
-                : 'No sessions logged yet'
-            }
-            icon={Trophy}
-            tone="success"
-          />
+            <StatCard
+              label={`Top Subject (${days}d)`}
+              value={topSubject && topSubject.minutes > 0 ? topSubject.subjectCode : '—'}
+              helper={
+                topSubject && topSubject.minutes > 0
+                  ? `${topSubject.hours}h · ${topSubject.subjectName}`
+                  : 'No sessions logged yet'
+              }
+              icon={Trophy}
+              tone="success"
+            />
+          </div>
+
+          {/* Pomodoro Focus Stats Row */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Focus Rounds Today"
+              value={analytics.focusRoundsToday ?? 0}
+              helper="Completed Pomodoro focus sessions today"
+              icon={Timer}
+              tone={(analytics.focusRoundsToday ?? 0) > 0 ? 'success' : 'default'}
+            />
+
+            <StatCard
+              label="Focus Minutes (This Week)"
+              value={`${analytics.weeklyFocusMinutes ?? 0}m`}
+              helper="Pomodoro focus time over the last 7 days"
+              icon={Clock}
+              tone={(analytics.weeklyFocusMinutes ?? 0) > 0 ? 'info' : 'default'}
+            />
+
+            <StatCard
+              label={`Best Focus Day (${days}d)`}
+              value={analytics.bestFocusDay ? `${analytics.bestFocusDay.minutes}m` : '—'}
+              helper={
+                analytics.bestFocusDay
+                  ? `${analytics.bestFocusDay.label} · ${analytics.bestFocusDay.hours}h focused`
+                  : 'Complete a focus round to set a record'
+              }
+              icon={Sparkles}
+              tone={analytics.bestFocusDay ? 'warning' : 'default'}
+            />
+          </div>
         </div>
       )}
 
@@ -717,7 +763,7 @@ export function ProductivityPage() {
           <>
             <div className="space-y-2.5">
               {sessions.map((ses) => {
-                const subj = subjectMap.get(ses.subjectId);
+                const subj = ses.subjectId ? subjectMap.get(ses.subjectId) : undefined;
                 return (
                   <div
                     key={ses.id}
@@ -734,8 +780,20 @@ export function ProductivityPage() {
                             {subj.code}
                           </span>
                         )}
-                        <Badge variant={ses.source === 'plan' ? 'default' : 'secondary'}>
-                          {ses.source === 'plan' ? 'From Plan' : 'Manual'}
+                        <Badge
+                          variant={
+                            ses.source === 'pomodoro'
+                              ? 'brand'
+                              : ses.source === 'plan'
+                                ? 'default'
+                                : 'secondary'
+                          }
+                        >
+                          {ses.source === 'pomodoro'
+                            ? 'Pomodoro'
+                            : ses.source === 'plan'
+                              ? 'From Plan'
+                              : 'Manual'}
                         </Badge>
                         <span className="font-mono text-xs text-muted-foreground tabular-nums">
                           {ses.dateKey}

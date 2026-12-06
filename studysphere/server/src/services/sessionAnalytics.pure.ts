@@ -14,10 +14,11 @@ export interface AnalyticsSubjectInput {
 }
 
 export interface AnalyticsSessionInput {
-  subjectId: string;
+  subjectId?: string;
   durationMinutes: number;
   dateKey?: string;
   startedAt?: Date;
+  source?: 'manual' | 'plan' | 'pomodoro';
 }
 
 function formatDayLabel(dateKey: string): string {
@@ -88,8 +89,10 @@ export function buildSessionAnalytics(params: {
 
   const startKey = shiftDateKey(todayKey, -(days - 1));
   const minutesByDate = new Map<string, number>();
+  const focusMinutesByDate = new Map<string, number>();
   const minutesBySubject = new Map<string, number>();
   const allActiveDates = new Set<string>(historicalActiveDateKeys ?? []);
+  let focusRoundsToday = 0;
 
   for (const session of sessions) {
     const key = resolveSessionDateKey(session, timeZone);
@@ -98,20 +101,30 @@ export function buildSessionAnalytics(params: {
 
     if (key >= startKey && key <= todayKey) {
       minutesByDate.set(key, (minutesByDate.get(key) ?? 0) + session.durationMinutes);
-      minutesBySubject.set(
-        session.subjectId,
-        (minutesBySubject.get(session.subjectId) ?? 0) + session.durationMinutes,
-      );
+      if (session.subjectId) {
+        minutesBySubject.set(
+          session.subjectId,
+          (minutesBySubject.get(session.subjectId) ?? 0) + session.durationMinutes,
+        );
+      }
+      if (session.source === 'pomodoro') {
+        focusMinutesByDate.set(key, (focusMinutesByDate.get(key) ?? 0) + session.durationMinutes);
+        if (key === todayKey) {
+          focusRoundsToday += 1;
+        }
+      }
     }
   }
 
   const dailySeries: WeeklyStudyDayPoint[] = [];
   let totalMinutes = 0;
   let bestDay: WeeklyStudyDayPoint | null = null;
+  let bestFocusDay: WeeklyStudyDayPoint | null = null;
 
   for (let offset = -(days - 1); offset <= 0; offset += 1) {
     const key = shiftDateKey(todayKey, offset);
     const mins = minutesByDate.get(key) ?? 0;
+    const focusMins = focusMinutesByDate.get(key) ?? 0;
     totalMinutes += mins;
     const point: WeeklyStudyDayPoint = {
       dateKey: key,
@@ -123,6 +136,14 @@ export function buildSessionAnalytics(params: {
 
     if (mins > 0 && (!bestDay || mins > bestDay.minutes)) {
       bestDay = point;
+    }
+    if (focusMins > 0 && (!bestFocusDay || focusMins > bestFocusDay.minutes)) {
+      bestFocusDay = {
+        dateKey: key,
+        label: formatDayLabel(key),
+        minutes: focusMins,
+        hours: Math.round((focusMins / 60) * 100) / 100,
+      };
     }
   }
 
@@ -150,9 +171,11 @@ export function buildSessionAnalytics(params: {
   // Compute current week (last 7 days) progress even when viewing 14d/30d
   const last7StartKey = shiftDateKey(todayKey, -6);
   let last7Minutes = 0;
+  let weeklyFocusMinutes = 0;
   for (const point of dailySeries) {
     if (point.dateKey >= last7StartKey && point.dateKey <= todayKey) {
       last7Minutes += point.minutes;
+      weeklyFocusMinutes += focusMinutesByDate.get(point.dateKey) ?? 0;
     }
   }
   const last7Hours = last7Minutes / 60;
@@ -172,6 +195,9 @@ export function buildSessionAnalytics(params: {
     weeklyProgressPct,
     streakDays,
     bestDay,
+    focusRoundsToday,
+    weeklyFocusMinutes,
+    bestFocusDay,
     dailySeries,
     perSubject,
   };

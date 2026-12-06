@@ -20,12 +20,13 @@ import {
   RotateCcw,
   Sparkles,
   Sun,
+  Timer,
   Wand2,
   XCircle,
   Zap,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import type { StudyBlockStatus, StudyMood, StudyPlanDto, SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
@@ -52,6 +53,7 @@ import { SectionCard } from '../components/ui/section-card';
 import { SkeletonCard } from '../components/ui/skeleton-card';
 import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
+import { usePomodoro } from '../context/PomodoroContext';
 import { cn } from '../lib/utils';
 
 const MOOD_CHIPS: Array<{
@@ -115,7 +117,9 @@ function getScoreTone(score: number): { label: string; className: string } {
 
 export function PlanMyDayPage() {
   const { user } = useAuth();
+  const { startFocusFromPlanBlock } = usePomodoro();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [mood, setMood] = useState<StudyMood>('normal');
@@ -849,6 +853,27 @@ export function PlanMyDayPage() {
                           </div>
 
                           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            {!isDone && !isBreak && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  startFocusFromPlanBlock({
+                                    subjectId: block.subjectId,
+                                    durationMinutes: block.durationMinutes,
+                                    note: block.title,
+                                    planId: plan.id,
+                                    blockId: block.blockId,
+                                    blockTitle: block.title,
+                                  });
+                                  navigate('/productivity#focus-timer');
+                                }}
+                              >
+                                <Timer className="h-3.5 w-3.5 text-primary" />
+                                Start focus
+                              </Button>
+                            )}
+
                             {!isDone && !isBreak && block.taskRef === 'revision' && (
                               <Link
                                 to={`/assistant?tab=quiz${

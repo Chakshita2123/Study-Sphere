@@ -4,12 +4,14 @@ import type { StudySessionDto } from '@shared/types/domain';
 export interface StudySessionDocument extends Document {
   _id: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
-  subjectId: mongoose.Types.ObjectId;
+  subjectId?: mongoose.Types.ObjectId;
   startedAt: Date;
   durationMinutes: number;
   dateKey: string;
-  source: 'manual' | 'plan';
+  source: 'manual' | 'plan' | 'pomodoro';
+  planId?: mongoose.Types.ObjectId;
   planBlockId?: string;
+  clientRoundId?: string;
   note?: string;
   isSample?: boolean;
   createdAt: Date;
@@ -27,7 +29,7 @@ const studySessionSchema = new Schema<StudySessionDocument>(
     subjectId: {
       type: Schema.Types.ObjectId,
       ref: 'Subject',
-      required: true,
+      required: false,
       index: true,
     },
     startedAt: {
@@ -47,10 +49,19 @@ const studySessionSchema = new Schema<StudySessionDocument>(
     },
     source: {
       type: String,
-      enum: ['manual', 'plan'],
+      enum: ['manual', 'plan', 'pomodoro'],
       default: 'manual',
     },
+    planId: {
+      type: Schema.Types.ObjectId,
+      ref: 'StudyPlan',
+    },
     planBlockId: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+    },
+    clientRoundId: {
       type: String,
       trim: true,
       maxlength: 120,
@@ -70,6 +81,7 @@ const studySessionSchema = new Schema<StudySessionDocument>(
 
 studySessionSchema.index({ userId: 1, dateKey: -1 });
 studySessionSchema.index({ userId: 1, subjectId: 1, dateKey: -1 });
+studySessionSchema.index({ userId: 1, clientRoundId: 1 }, { unique: true, sparse: true });
 
 export const StudySessionModel = mongoose.model<StudySessionDocument>(
   'StudySession',
@@ -81,12 +93,14 @@ export function toStudySessionDto(doc: StudySessionDocument): StudySessionDto {
   return {
     id: doc._id.toString(),
     userId: doc.userId.toString(),
-    subjectId: doc.subjectId.toString(),
+    ...(doc.subjectId ? { subjectId: doc.subjectId.toString() } : {}),
     startedAt: startedAt.toISOString(),
     durationMinutes: doc.durationMinutes,
     dateKey: doc.dateKey,
     source: doc.source,
+    ...(doc.planId ? { planId: doc.planId.toString() } : {}),
     ...(doc.planBlockId ? { planBlockId: doc.planBlockId } : {}),
+    ...(doc.clientRoundId ? { clientRoundId: doc.clientRoundId } : {}),
     ...(doc.note ? { note: doc.note } : {}),
     ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),

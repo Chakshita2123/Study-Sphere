@@ -345,8 +345,11 @@ export async function updatePlanBlockStatus(
       });
       block.sessionId = session._id;
     } else if (input.status !== 'done' && block.sessionId) {
-      await StudySessionModel.findOneAndDelete({ _id: block.sessionId, userId });
-      block.sessionId = undefined;
+      const linkedSession = await StudySessionModel.findOne({ _id: block.sessionId, userId });
+      if (linkedSession && linkedSession.source === 'plan') {
+        await StudySessionModel.deleteOne({ _id: linkedSession._id, userId });
+        block.sessionId = undefined;
+      }
     }
   }
 

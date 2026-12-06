@@ -11,6 +11,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { getRouteTitle } from '../../lib/navigation';
+import { ActiveTimerChip } from '../pomodoro/ActiveTimerChip';
 import { Button } from '../ui/button';
 import { UserAvatar } from '../ui/user-avatar';
 
@@ -62,6 +63,8 @@ export function TopBar({ onOpenCommand }: TopBarProps) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5">
+          <ActiveTimerChip />
+
           {/* Ctrl+K Command Trigger */}
           <button
             type="button"

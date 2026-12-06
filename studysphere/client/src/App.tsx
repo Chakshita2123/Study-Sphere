@@ -8,6 +8,7 @@ import { ErrorBoundary } from './components/ui/error-boundary';
 import { SkeletonCard } from './components/ui/skeleton-card';
 import { ToastProvider } from './components/ui/toast';
 import { AuthProvider } from './context/AuthContext';
+import { PomodoroProvider } from './context/PomodoroContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -73,35 +74,37 @@ export default function App() {
       <ThemeProvider>
         <ToastProvider>
           <AuthProvider>
-            <BrowserRouter>
-              <Suspense fallback={<RouteSkeleton />}>
-                <Routes>
-                  <Route path="/" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/styleguide" element={<StyleGuidePage />} />
+            <PomodoroProvider>
+              <BrowserRouter>
+                <Suspense fallback={<RouteSkeleton />}>
+                  <Routes>
+                    <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                    <Route path="/styleguide" element={<StyleGuidePage />} />
 
-                  <Route element={<PublicOnlyRoute />}>
-                    <Route path="/login" element={<LoginPage />} />
-                    <Route path="/register" element={<RegisterPage />} />
-                  </Route>
-
-                  <Route element={<ProtectedRoute />}>
-                    <Route element={<AppShell />}>
-                      <Route path="/dashboard" element={<DashboardPage />} />
-                      <Route path="/attendance" element={<AttendancePage />} />
-                      <Route path="/assignments" element={<AssignmentsPage />} />
-                      <Route path="/timetable" element={<TimetablePage />} />
-                      <Route path="/plan" element={<PlanMyDayPage />} />
-                      <Route path="/productivity" element={<ProductivityPage />} />
-                      <Route path="/assistant" element={<AiAssistantPage />} />
-                      <Route path="/notes" element={<NotesPage />} />
-                      <Route path="/profile" element={<ProfilePage />} />
+                    <Route element={<PublicOnlyRoute />}>
+                      <Route path="/login" element={<LoginPage />} />
+                      <Route path="/register" element={<RegisterPage />} />
                     </Route>
-                  </Route>
 
-                  <Route path="*" element={<NotFoundPage />} />
-                </Routes>
-              </Suspense>
-            </BrowserRouter>
+                    <Route element={<ProtectedRoute />}>
+                      <Route element={<AppShell />}>
+                        <Route path="/dashboard" element={<DashboardPage />} />
+                        <Route path="/attendance" element={<AttendancePage />} />
+                        <Route path="/assignments" element={<AssignmentsPage />} />
+                        <Route path="/timetable" element={<TimetablePage />} />
+                        <Route path="/plan" element={<PlanMyDayPage />} />
+                        <Route path="/productivity" element={<ProductivityPage />} />
+                        <Route path="/assistant" element={<AiAssistantPage />} />
+                        <Route path="/notes" element={<NotesPage />} />
+                        <Route path="/profile" element={<ProfilePage />} />
+                      </Route>
+                    </Route>
+
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Routes>
+                </Suspense>
+              </BrowserRouter>
+            </PomodoroProvider>
           </AuthProvider>
         </ToastProvider>
       </ThemeProvider>

@@ -31,6 +31,7 @@ import { dashboardKeys, getDashboardApi } from '../api/dashboard.api';
 import { planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
 import { OnboardingWizard } from '../components/onboarding/OnboardingWizard';
 import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
+import { ActiveTimerChip } from '../components/pomodoro/ActiveTimerChip';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -234,6 +235,7 @@ export function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <ActiveTimerChip />
           <Link to="/plan">
             <Button variant="gradient">
               <Wand2 className="h-4 w-4" />

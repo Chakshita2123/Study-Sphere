@@ -45,14 +45,39 @@ export async function listStudySessions(
   };
 }
 
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 11000
+  );
+}
+
 export async function createStudySession(
   userId: string,
   timezone: string,
   input: CreateSessionInput,
 ): Promise<StudySessionDto> {
-  const subjectExists = await SubjectModel.exists({ _id: input.subjectId, userId });
-  if (!subjectExists) {
-    throw ApiError.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
+  const source = input.source ?? 'manual';
+
+  if (input.clientRoundId) {
+    const existing = await StudySessionModel.findOne({
+      userId,
+      clientRoundId: input.clientRoundId,
+    });
+    if (existing) {
+      return toStudySessionDto(existing);
+    }
+  }
+
+  if (input.subjectId) {
+    const subjectExists = await SubjectModel.exists({ _id: input.subjectId, userId });
+    if (!subjectExists) {
+      throw ApiError.notFound('Subject not found', 'SUBJECT_NOT_FOUND');
+    }
+  } else if (source === 'manual') {
+    throw ApiError.badRequest('Subject is required for manual study sessions');
   }
 
   const now = new Date();
@@ -64,15 +89,46 @@ export async function createStudySession(
     input.startedAt ??
     (dateKey === todayKey ? now : new Date(`${dateKey}T06:30:00.000Z`));
 
-  const doc = await StudySessionModel.create({
-    userId,
-    subjectId: input.subjectId,
-    startedAt,
-    durationMinutes: input.durationMinutes,
-    dateKey,
-    source: 'manual',
-    note: input.note,
-  });
+  let doc;
+  try {
+    doc = await StudySessionModel.create({
+      userId,
+      ...(input.subjectId ? { subjectId: input.subjectId } : {}),
+      startedAt,
+      durationMinutes: input.durationMinutes,
+      dateKey,
+      source,
+      ...(input.clientRoundId ? { clientRoundId: input.clientRoundId } : {}),
+      ...(input.planId ? { planId: input.planId } : {}),
+      ...(input.planBlockId ? { planBlockId: input.planBlockId } : {}),
+      note: input.note,
+    });
+  } catch (error) {
+    if (input.clientRoundId && isDuplicateKeyError(error)) {
+      const existing = await StudySessionModel.findOne({
+        userId,
+        clientRoundId: input.clientRoundId,
+      });
+      if (existing) {
+        return toStudySessionDto(existing);
+      }
+    }
+    throw error;
+  }
+
+  // Link session to the Plan My Day block without changing block status (user confirms separately)
+  if (input.planId && input.planBlockId) {
+    await StudyPlanModel.updateOne(
+      {
+        _id: input.planId,
+        userId,
+        'blocks.blockId': input.planBlockId,
+      },
+      {
+        $set: { 'blocks.$.sessionId': doc._id },
+      },
+    );
+  }
 
   return toStudySessionDto(doc);
 }
@@ -109,7 +165,7 @@ export async function getSessionAnalytics(
       userId: userObjectId,
       dateKey: { $gte: startKey, $lte: todayKey },
     })
-      .select('subjectId durationMinutes dateKey startedAt')
+      .select('subjectId durationMinutes dateKey startedAt source')
       .lean(),
     StudySessionModel.distinct('dateKey', {
       userId: userObjectId,
@@ -119,10 +175,11 @@ export async function getSessionAnalytics(
 
   return buildSessionAnalytics({
     sessions: windowSessions.map((s) => ({
-      subjectId: s.subjectId.toString(),
+      subjectId: s.subjectId ? s.subjectId.toString() : undefined,
       durationMinutes: s.durationMinutes,
       dateKey: s.dateKey,
       startedAt: s.startedAt,
+      source: s.source,
     })),
     subjects: subjects.map((subj) => ({
       id: subj._id.toString(),

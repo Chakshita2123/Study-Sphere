@@ -170,12 +170,14 @@ export interface StudyPlanDto {
 export interface StudySessionDto {
   id: string;
   userId: string;
-  subjectId: string;
+  subjectId?: string;
   startedAt: string;
   durationMinutes: number;
   dateKey: string;
-  source: 'manual' | 'plan';
+  source: 'manual' | 'plan' | 'pomodoro';
+  planId?: string;
   planBlockId?: string;
+  clientRoundId?: string;
   note?: string;
   isSample?: boolean;
   createdAt: string;
@@ -210,6 +212,9 @@ export interface SessionAnalyticsDto {
   weeklyProgressPct: number;
   streakDays: number;
   bestDay: WeeklyStudyDayPoint | null;
+  focusRoundsToday: number;
+  weeklyFocusMinutes: number;
+  bestFocusDay: WeeklyStudyDayPoint | null;
   dailySeries: WeeklyStudyDayPoint[];
   perSubject: SubjectStudyBreakdown[];
 }

@@ -3,21 +3,30 @@ import { objectIdSchema } from './subject.validator';
 
 const dateKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
 
-export const createSessionSchema = z.object({
-  subjectId: objectIdSchema,
-  startedAt: z.coerce.date().optional(),
-  durationMinutes: z.coerce
-    .number()
-    .int()
-    .min(5, 'Minimum 5 minutes')
-    .max(720, 'Maximum 720 minutes'),
-  dateKey: dateKeySchema.optional(),
-  note: z.string().trim().max(200).optional(),
-});
+export const createSessionSchema = z
+  .object({
+    subjectId: objectIdSchema.optional(),
+    startedAt: z.coerce.date().optional(),
+    durationMinutes: z.coerce
+      .number()
+      .int()
+      .min(5, 'Minimum 5 minutes')
+      .max(720, 'Maximum 720 minutes'),
+    dateKey: dateKeySchema.optional(),
+    source: z.enum(['manual', 'pomodoro']).optional().default('manual'),
+    clientRoundId: z.string().trim().min(8).max(120).optional(),
+    planId: objectIdSchema.optional(),
+    planBlockId: z.string().trim().max(120).optional(),
+    note: z.string().trim().max(200).optional(),
+  })
+  .refine((data) => data.source !== 'manual' || Boolean(data.subjectId), {
+    message: 'Subject is required for manual study sessions',
+    path: ['subjectId'],
+  });
 
 export const listSessionsQuerySchema = z.object({
   subjectId: objectIdSchema.optional(),
-  source: z.enum(['manual', 'plan']).optional(),
+  source: z.enum(['manual', 'plan', 'pomodoro']).optional(),
   from: dateKeySchema.optional(),
   to: dateKeySchema.optional(),
   page: z.coerce.number().int().min(1).optional().default(1),

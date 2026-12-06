@@ -4,7 +4,7 @@ import { apiRequest, apiRequestWithMeta } from './client';
 
 export interface ListSessionsParams {
   subjectId?: string;
-  source?: 'manual' | 'plan' | '';
+  source?: 'manual' | 'plan' | 'pomodoro' | '';
   from?: string;
   to?: string;
   page?: number;
@@ -12,10 +12,14 @@ export interface ListSessionsParams {
 }
 
 export interface CreateSessionPayload {
-  subjectId: string;
+  subjectId?: string;
   startedAt?: string;
   durationMinutes: number;
   dateKey?: string;
+  source?: 'manual' | 'pomodoro';
+  clientRoundId?: string;
+  planId?: string;
+  planBlockId?: string;
   note?: string;
 }
 
