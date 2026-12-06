@@ -12,6 +12,7 @@ export interface UserDocument extends Document {
   googleId?: string;
   avatarUrl?: string;
   authProvider?: UserAuthProvider;
+  onboardingCompleted?: boolean;
   college: string;
   semester: string;
   timezone: string;
@@ -57,6 +58,10 @@ const userSchema = new Schema<UserDocument>(
       type: String,
       enum: ['local', 'google', 'both'],
       default: 'local',
+    },
+    onboardingCompleted: {
+      type: Boolean,
+      default: false,
     },
     college: {
       type: String,
@@ -112,6 +117,7 @@ export function toUserProfile(doc: UserDocument): UserProfile {
     dailyStudyTargetHours: doc.dailyStudyTargetHours,
     ...(doc.avatarUrl ? { avatarUrl: doc.avatarUrl } : {}),
     authProvider,
+    ...(doc.onboardingCompleted ? { onboardingCompleted: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

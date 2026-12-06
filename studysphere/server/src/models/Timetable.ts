@@ -10,6 +10,7 @@ export interface TimetableDocument extends Document {
   endTime: string;
   room?: string;
   type: TimetableSlotType;
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +54,10 @@ const timetableSchema = new Schema<TimetableDocument>(
       enum: ['lecture', 'lab', 'tutorial'],
       default: 'lecture',
     },
+    isSample: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -74,6 +79,7 @@ export function toTimetableDto(doc: TimetableDocument): TimetableSlotDto {
     endTime: doc.endTime,
     ...(doc.room ? { room: doc.room } : {}),
     type: doc.type ?? 'lecture',
+    ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

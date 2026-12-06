@@ -52,6 +52,7 @@ export interface StudyPlanDocument extends Document {
   usedFallback: boolean;
   blocks: StudyBlockSubdoc[];
   unscheduled?: UnscheduledTaskSubdoc[];
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -158,6 +159,10 @@ const studyPlanSchema = new Schema<StudyPlanDocument>(
     unscheduled: {
       type: [unscheduledTaskSchema],
       default: [],
+    },
+    isSample: {
+      type: Boolean,
+      default: false,
     },
   },
   { timestamps: true },

@@ -39,6 +39,7 @@ import { getTodayTimetableApi, timetableKeys } from '../api/timetable.api';
 import { AttendanceCalendar } from '../components/attendance/AttendanceCalendar';
 import { MarkAttendanceDialog } from '../components/attendance/MarkAttendanceDialog';
 import { SubjectFormDialog } from '../components/attendance/SubjectFormDialog';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -387,8 +388,7 @@ export function AttendancePage() {
       ) : subjects.length === 0 ? (
         <EmptyState
           icon={BookOpen}
-          title="No subjects added yet"
-          description="Add your semester subjects to see attendance rings, safe-bunk limits, and calendar history."
+          title="Add your subjects to track attendance and safe-bunk limits."
           action={
             <Button
               variant="gradient"
@@ -398,9 +398,10 @@ export function AttendancePage() {
               }}
             >
               <Plus className="h-4 w-4" />
-              Add Your First Subject
+              Add your first subject
             </Button>
           }
+          secondaryAction={<LoadSampleDataAction />}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -651,8 +652,11 @@ export function AttendancePage() {
           ) : records.length === 0 ? (
             <EmptyState
               icon={BookCheck}
-              title="No attendance records match"
-              description="Clear your filters or log a class to build your attendance history."
+              title={
+                filterSubjectId || filterStatus
+                  ? 'No attendance records match your filters.'
+                  : 'Log a class to start your attendance history.'
+              }
               action={
                 filterSubjectId || filterStatus ? (
                   <Button
@@ -664,12 +668,12 @@ export function AttendancePage() {
                       setPage(1);
                     }}
                   >
-                    Clear Filters
+                    Clear filters
                   </Button>
                 ) : (
                   <Button size="sm" onClick={() => openCustomLog()}>
                     <CalendarPlus className="h-4 w-4" />
-                    Log First Class
+                    Log a class
                   </Button>
                 )
               }

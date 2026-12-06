@@ -45,6 +45,7 @@ export const updateProfileSchema = z
       .optional(),
     defaultAttendanceTarget: z.coerce.number().min(1).max(100).optional(),
     dailyStudyTargetHours: z.coerce.number().min(0.5).max(16).optional(),
+    onboardingCompleted: z.boolean().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'Provide at least one profile field to update',

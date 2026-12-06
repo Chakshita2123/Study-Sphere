@@ -34,6 +34,7 @@ import { ApiClientError } from '../api/client';
 import { dashboardKeys } from '../api/dashboard.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
 import { AssignmentFormDialog } from '../components/assignments/AssignmentFormDialog';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -471,19 +472,18 @@ export function AssignmentsPage() {
       ) : subjects.length === 0 ? (
         <EmptyState
           icon={CheckCircle2}
-          title="Add a subject first"
-          description="Assignments belong to a subject. Create your semester subjects in Attendance first."
+          title="Add a subject before creating assignments."
           action={
             <Link to="/attendance">
-              <Button>Go to Attendance &amp; Subjects</Button>
+              <Button variant="gradient">Add your first subject</Button>
             </Link>
           }
+          secondaryAction={<LoadSampleDataAction />}
         />
       ) : assignments.length === 0 ? (
         <EmptyState
           icon={CheckCircle2}
-          title="No assignments found"
-          description="Add upcoming coursework, labs, or project milestones to keep deadlines on your radar."
+          title="Keep coursework, labs, and deadlines organized here."
           action={
             <Button
               variant="gradient"
@@ -493,7 +493,7 @@ export function AssignmentsPage() {
               }}
             >
               <Plus className="h-4 w-4" />
-              Add Assignment
+              Add an assignment
             </Button>
           }
         />

@@ -10,6 +10,7 @@ export interface ExamDocument extends Document {
   startTime?: string;
   type: ExamType;
   weightage?: number;
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +54,10 @@ const examSchema = new Schema<ExamDocument>(
       min: 0,
       max: 100,
     },
+    isSample: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -71,6 +76,7 @@ export function toExamDto(doc: ExamDocument): ExamDto {
     ...(doc.startTime ? { startTime: doc.startTime } : {}),
     type: doc.type,
     ...(doc.weightage !== undefined ? { weightage: doc.weightage } : {}),
+    ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

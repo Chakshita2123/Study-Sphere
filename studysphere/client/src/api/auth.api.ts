@@ -32,6 +32,7 @@ export interface UpdateProfilePayload {
   timezone?: string;
   defaultAttendanceTarget?: number;
   dailyStudyTargetHours?: number;
+  onboardingCompleted?: boolean;
 }
 
 function validateAuthPayload(payload: unknown): AuthPayload {

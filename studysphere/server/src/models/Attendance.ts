@@ -9,6 +9,7 @@ export interface AttendanceDocument extends Document {
   slot: string;
   status: AttendanceStatus;
   note?: string;
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -49,6 +50,10 @@ const attendanceSchema = new Schema<AttendanceDocument>(
       trim: true,
       maxlength: 200,
     },
+    isSample: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -70,6 +75,7 @@ export function toAttendanceDto(doc: AttendanceDocument): AttendanceRecordDto {
     slot: doc.slot,
     status: doc.status,
     ...(doc.note ? { note: doc.note } : {}),
+    ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

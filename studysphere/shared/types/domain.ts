@@ -21,6 +21,7 @@ export interface UserProfile {
   dailyStudyTargetHours: number;
   avatarUrl?: string;
   authProvider?: 'local' | 'google' | 'both';
+  onboardingCompleted?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -34,6 +35,7 @@ export interface SubjectDto {
   difficulty: 1 | 2 | 3 | 4 | 5;
   attendanceTarget: number;
   weeklyStudyTargetHours: number;
+  isSample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -47,6 +49,7 @@ export interface ExamDto {
   startTime?: string;
   type: ExamType;
   weightage?: number;
+  isSample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,6 +62,7 @@ export interface AttendanceRecordDto {
   slot: string;
   status: AttendanceStatus;
   note?: string;
+  isSample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +94,7 @@ export interface AssignmentDto {
   isOverdue: boolean;
   deadlineStatus?: DeadlineStatus;
   completedAt?: string;
+  isSample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -103,6 +108,7 @@ export interface TimetableSlotDto {
   endTime: string;
   room?: string;
   type: TimetableSlotType;
+  isSample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -171,6 +177,7 @@ export interface StudySessionDto {
   source: 'manual' | 'plan';
   planBlockId?: string;
   note?: string;
+  isSample?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -263,6 +270,46 @@ export interface NoteDto {
   updatedAt: string;
 }
 
+export type NextMoveActionType = 'open_assignment' | 'start_plan' | 'open_attendance';
+
+export interface NextMoveItemDto {
+  id: string;
+  kind: 'assignment' | 'exam' | 'catchup';
+  priority: AssignmentPriority;
+  title: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  subjectColor: string;
+  why: string;
+  score: number;
+  actionType: NextMoveActionType;
+  assignmentId?: string;
+  examId?: string;
+}
+
+export type UrgentAlertKind = 'overdue_assignment' | 'imminent_exam' | 'attendance_risk';
+
+export interface DashboardUrgentAlertDto {
+  id: string;
+  kind: UrgentAlertKind;
+  title: string;
+  detail: string;
+  linkTo: '/assignments' | '/timetable' | '/attendance';
+}
+
+export interface SampleDataSummaryDto {
+  hasSampleData: boolean;
+  counts: {
+    subjects: number;
+    attendanceRecords: number;
+    timetableSlots: number;
+    assignments: number;
+    exams: number;
+    studySessions: number;
+  };
+}
+
 export interface DashboardDto {
   todayDateKey: string;
   subjects: SubjectDto[];
@@ -282,4 +329,7 @@ export interface DashboardDto {
   weeklyStudyHours: WeeklyStudyDayPoint[];
   weeklyTotalHours: number;
   todayLoggedHours: number;
+  nextMoves: NextMoveItemDto[];
+  urgentAlerts: DashboardUrgentAlertDto[];
+  hasSampleData: boolean;
 }

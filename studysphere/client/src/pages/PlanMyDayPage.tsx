@@ -40,6 +40,7 @@ import {
 } from '../api/plans.api';
 import { sessionKeys } from '../api/sessions.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -365,13 +366,13 @@ export function PlanMyDayPage() {
     return (
       <EmptyState
         icon={Wand2}
-        title="Add your subjects first"
-        description="Plan My Day scores assignment deadlines, exam proximity, difficulty, and attendance gaps across your subjects."
+        title="Add a subject to generate personalized daily study plans."
         action={
           <Link to="/attendance">
-            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
+            <Button variant="gradient">Add your first subject</Button>
           </Link>
         }
+        secondaryAction={<LoadSampleDataAction />}
       />
     );
   }
@@ -594,25 +595,16 @@ export function PlanMyDayPage() {
       {!plan ? (
         <EmptyState
           icon={Sparkles}
-          title="No plan generated for today yet"
-          description="Set your available hours and mood above, then click Generate Plan to turn deadlines, exams, and attendance gaps into a realistic timeline."
+          title="Turn today’s deadlines and exams into a time-blocked schedule."
           action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button
-                variant="gradient"
-                disabled={generateMutation.isPending}
-                onClick={() => handleSubmit((v) => generateMutation.mutate(v))()}
-              >
-                <Wand2 className="h-4 w-4" />
-                Generate {clampedHours}h Plan Now
-              </Button>
-              <Link to="/assignments">
-                <Button variant="outline">Add Assignment</Button>
-              </Link>
-              <Link to="/timetable">
-                <Button variant="outline">Add Exam</Button>
-              </Link>
-            </div>
+            <Button
+              variant="gradient"
+              disabled={generateMutation.isPending}
+              onClick={() => handleSubmit((v) => generateMutation.mutate(v))()}
+            >
+              <Wand2 className="h-4 w-4" />
+              Generate today&apos;s plan
+            </Button>
           }
         />
       ) : (
@@ -714,17 +706,11 @@ export function PlanMyDayPage() {
           {plan.blocks.length === 0 ? (
             <EmptyState
               icon={Info}
-              title="No pending tasks to pack right now"
-              description="All assignments are complete or none fit into today's free windows. Add an assignment or exam and regenerate your schedule."
+              title="No pending tasks fit into today’s free windows."
               action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Link to="/assignments">
-                    <Button variant="outline">Add Assignment</Button>
-                  </Link>
-                  <Link to="/timetable">
-                    <Button variant="outline">Add Exam</Button>
-                  </Link>
-                </div>
+                <Link to="/assignments">
+                  <Button variant="outline">Add an assignment</Button>
+                </Link>
               }
             />
           ) : (

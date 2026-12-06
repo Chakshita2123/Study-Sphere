@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   BookCheck,
   CalendarClock,
@@ -28,6 +29,8 @@ import type { SubjectDto } from '@shared/types/domain';
 import { ApiClientError } from '../api/client';
 import { dashboardKeys, getDashboardApi } from '../api/dashboard.api';
 import { planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
+import { OnboardingWizard } from '../components/onboarding/OnboardingWizard';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -42,6 +45,7 @@ import { useToast } from '../components/ui/toast';
 import { useAuth } from '../context/AuthContext';
 import { getAttendanceRingTone } from '../lib/attendanceMath';
 import { getExamCountdown } from '../lib/examCountdown';
+import { isOnboardingLocallyDone } from '../lib/onboarding';
 import { cn } from '../lib/utils';
 
 function getGreetingByHour(timeZone: string): string {
@@ -109,6 +113,7 @@ export function DashboardPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   const timeZone = user?.timezone || 'Asia/Kolkata';
 
@@ -184,135 +189,212 @@ export function DashboardPage() {
     );
   }
 
+  const shouldShowOnboarding =
+    !onboardingDismissed &&
+    data.subjects.length === 0 &&
+    !user?.onboardingCompleted &&
+    !isOnboardingLocallyDone(user?.id);
+
+  if (shouldShowOnboarding) {
+    return <OnboardingWizard onComplete={() => setOnboardingDismissed(true)} />;
+  }
+
   const overdueCount = data.upcomingDeadlines.filter((a) => a.isOverdue).length;
   const nextExam = data.upcomingExams[0];
   const nextExamCountdown = nextExam ? getExamCountdown(nextExam.date, timeZone) : null;
   const planStudyBlocks = data.todayPlan?.blocks.filter((b) => b.type === 'study') ?? [];
   const planDoneCount = planStudyBlocks.filter((b) => b.status === 'done').length;
-
-  const topPriorities =
-    planStudyBlocks.length > 0
-      ? planStudyBlocks.slice(0, 3).map((b) => ({
-          id: b.blockId,
-          label: b.title,
-          meta: `${b.startTime} · ${b.durationMinutes}m`,
-          done: b.status === 'done',
-        }))
-      : data.upcomingDeadlines.slice(0, 3).map((a) => ({
-          id: a.id,
-          label: a.title,
-          meta: a.isOverdue ? 'Overdue' : `Est. ${a.estimatedHours}h`,
-          done: false,
-        }));
+  const nextMoves = data.nextMoves ?? [];
+  const urgentAlerts = data.urgentAlerts ?? [];
 
   return (
-    <div className="space-y-8">
-      {/* "Today" Hero */}
-      <Card className="relative overflow-hidden border bg-card shadow-orbit-md">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full border border-primary/15"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 right-20 h-56 w-56 rounded-full border border-teal-brand/15"
-        />
-
-        <CardContent className="relative grid grid-cols-1 gap-5 p-4 sm:p-6 lg:grid-cols-12 lg:items-center lg:gap-6 lg:p-8">
-          <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="default" className="gap-1.5">
-                <Sparkles className="h-3 w-3" />
-                {todayReadable}
-              </Badge>
-              {user?.semester && (
-                <Badge variant="secondary">{user.semester}</Badge>
-              )}
-            </div>
-
-            <div>
-              <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                {greeting}, {user?.name?.split(' ')[0] || 'Student'}
-              </h1>
-              <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
-                {data.todayPlan
-                  ? `You have completed ${planDoneCount} of ${planStudyBlocks.length} planned study blocks today.`
-                  : 'Your day orbits around what matters most. Generate a personalized schedule in one click.'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link to="/plan">
-                <Button variant="gradient" size="lg">
-                  <Wand2 className="h-4 w-4" />
-                  {data.todayPlan
-                    ? `View Today's Plan (${planDoneCount}/${planStudyBlocks.length})`
-                    : 'Plan My Day'}
-                </Button>
-              </Link>
-              <Link to="/attendance">
-                <Button variant="outline" size="lg">
-                  <Plus className="h-4 w-4" />
-                  Mark Attendance
-                </Button>
-              </Link>
-            </div>
-          </div>
-
-          {/* Top 3 Priorities Panel */}
-          <div className="rounded-card border bg-background/80 p-4 backdrop-blur-sm sm:p-5 lg:col-span-5">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Top 3 Priorities Today
-              </p>
+    <div className="space-y-6">
+      {/* Compact Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="default" className="gap-1.5">
+              <Sparkles className="h-3 w-3" />
+              {todayReadable}
+            </Badge>
+            {user?.semester && <Badge variant="secondary">{user.semester}</Badge>}
+            {data.hasSampleData && (
               <Link
-                to={planStudyBlocks.length > 0 ? '/plan' : '/assignments'}
-                className="text-xs font-semibold text-primary hover:underline"
+                to="/profile"
+                className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary hover:bg-primary/15"
+                title="Manage or clear sample data in Profile"
               >
-                View →
+                Sample data
               </Link>
-            </div>
-
-            {topPriorities.length === 0 ? (
-              <p className="py-4 text-xs text-muted-foreground">
-                Add subjects and assignments or generate today&apos;s plan to surface your top
-                priorities.
-              </p>
-            ) : (
-              <ol className="space-y-2.5">
-                {topPriorities.map((item, idx) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-control border bg-card px-3 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={cn(
-                          'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums',
-                          item.done
-                            ? 'bg-success/15 text-success'
-                            : 'bg-primary/10 text-primary',
-                        )}
-                      >
-                        {item.done ? '✓' : idx + 1}
-                      </span>
-                      <span
-                        className={cn(
-                          'truncate text-sm font-medium',
-                          item.done && 'line-through text-muted-foreground',
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                    </div>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {item.meta}
-                    </span>
-                  </li>
-                ))}
-              </ol>
             )}
           </div>
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+            {greeting}, {user?.name?.split(' ')[0] || 'Student'}
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link to="/plan">
+            <Button variant="gradient">
+              <Wand2 className="h-4 w-4" />
+              {data.todayPlan
+                ? `Today's Plan (${planDoneCount}/${planStudyBlocks.length})`
+                : 'Plan My Day'}
+            </Button>
+          </Link>
+          <Link to="/attendance">
+            <Button variant="outline">
+              <Plus className="h-4 w-4" />
+              Mark Attendance
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      {/* Urgent Alert Strip (rendered only when something is urgent) */}
+      {urgentAlerts.length > 0 && (
+        <div
+          role="status"
+          aria-label="Urgent alerts"
+          className="rounded-card border border-destructive/35 bg-destructive/10 px-4 py-3 shadow-orbit-sm"
+        >
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-destructive">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Needs attention today</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {urgentAlerts.map((alert) => (
+                <Link
+                  key={alert.id}
+                  to={alert.linkTo}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-control border border-destructive/25 bg-card/90 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-destructive/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                  <span className="truncate font-semibold text-red-700 dark:text-destructive">
+                    {alert.title}
+                  </span>
+                  <span className="hidden truncate text-muted-foreground sm:inline">
+                    · {alert.detail}
+                  </span>
+                  <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Your Next Move (Most Prominent Focus Card) */}
+      <Card className="relative overflow-hidden border-primary/25 bg-card shadow-orbit-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full border border-primary/15"
+        />
+        <CardContent className="relative space-y-4 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Today&apos;s Focus
+              </p>
+              <h2 className="font-display text-xl font-bold tracking-tight sm:text-2xl">
+                Your Next Move
+              </h2>
+            </div>
+            <Link
+              to="/plan"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              Open Plan My Day
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {nextMoves.length === 0 ? (
+            <EmptyState
+              icon={Wand2}
+              title={
+                data.subjects.length === 0
+                  ? 'Add your first subject to see your top priorities'
+                  : 'All caught up — generate today’s plan to focus your study time'
+              }
+              action={
+                data.subjects.length === 0 ? (
+                  <Link to="/attendance">
+                    <Button variant="gradient" size="sm">
+                      <Plus className="h-4 w-4" />
+                      Add your first subject
+                    </Button>
+                  </Link>
+                ) : (
+                  <Link to="/plan">
+                    <Button variant="gradient" size="sm">
+                      <Wand2 className="h-4 w-4" />
+                      Generate today&apos;s plan
+                    </Button>
+                  </Link>
+                )
+              }
+              secondaryAction={
+                data.subjects.length === 0 ? <LoadSampleDataAction /> : undefined
+              }
+            />
+          ) : (
+            <ol className="space-y-2.5">
+              {nextMoves.map((move, index) => {
+                const actionTarget =
+                  move.actionType === 'open_assignment'
+                    ? '/assignments'
+                    : move.actionType === 'open_attendance'
+                      ? '/attendance'
+                      : '/plan';
+                const actionLabel =
+                  move.actionType === 'open_assignment'
+                    ? 'Open assignment'
+                    : move.actionType === 'open_attendance'
+                      ? 'View attendance'
+                      : 'Start plan';
+
+                return (
+                  <li
+                    key={move.id}
+                    className="flex flex-col gap-3 rounded-card border bg-background/75 p-3.5 transition-colors hover:border-primary/40 sm:flex-row sm:items-center sm:justify-between sm:p-4"
+                  >
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 font-display text-xs font-bold text-primary tabular-nums">
+                        {index + 1}
+                      </span>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <PriorityBadge priority={move.priority} />
+                          <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-xs font-semibold text-foreground">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: move.subjectColor }}
+                            />
+                            {move.subjectCode}
+                          </span>
+                          <span className="text-xs font-medium text-muted-foreground">
+                            {move.why}
+                          </span>
+                        </div>
+                        <p className="truncate font-display text-sm font-semibold text-foreground sm:text-base">
+                          {move.title}
+                        </p>
+                      </div>
+                    </div>
+
+                    <Link to={actionTarget} className="shrink-0 self-end sm:self-center">
+                      <Button size="sm" variant={index === 0 ? 'gradient' : 'outline'}>
+                        {actionLabel}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </CardContent>
       </Card>
 
@@ -386,13 +468,13 @@ export function DashboardPage() {
         {data.attendance.subjects.length === 0 ? (
           <EmptyState
             icon={GraduationCap}
-            title="No subjects tracked yet"
-            description="Add your semester subjects to see attendance rings and safe-bunk counts."
+            title="Track attendance across your subjects."
             action={
               <Link to="/attendance">
-                <Button size="sm">Add First Subject</Button>
+                <Button size="sm">Add your first subject</Button>
               </Link>
             }
+            secondaryAction={<LoadSampleDataAction />}
           />
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -532,13 +614,12 @@ export function DashboardPage() {
           {!data.todayPlan || planStudyBlocks.length === 0 ? (
             <EmptyState
               icon={Wand2}
-              title="No schedule generated yet"
-              description="Turn your deadlines and attendance priorities into realistic time blocks."
+              title="Build today’s focus schedule in one click."
               action={
                 <Link to="/plan">
                   <Button variant="gradient" size="sm">
                     <Wand2 className="h-3.5 w-3.5" />
-                    Generate Plan
+                    Generate today&apos;s plan
                   </Button>
                 </Link>
               }
@@ -622,12 +703,11 @@ export function DashboardPage() {
           {data.upcomingDeadlines.length === 0 ? (
             <EmptyState
               icon={CheckCircle2}
-              title="All assignments completed"
-              description="Enjoy the breathing room, or add upcoming coursework to stay ahead."
+              title="No pending deadlines right now."
               action={
                 <Link to="/assignments">
                   <Button variant="outline" size="sm">
-                    Go to Assignments
+                    Add an assignment
                   </Button>
                 </Link>
               }
@@ -693,12 +773,11 @@ export function DashboardPage() {
           {data.todayTimetable.length === 0 ? (
             <EmptyState
               icon={CalendarClock}
-              title="No classes today"
-              description="Configure your weekly timetable to see lectures and labs here."
+              title="No classes scheduled for today."
               action={
                 <Link to="/timetable">
                   <Button variant="outline" size="sm">
-                    Open Timetable <ArrowRight className="h-3.5 w-3.5" />
+                    Add a class
                   </Button>
                 </Link>
               }
@@ -758,12 +837,11 @@ export function DashboardPage() {
         {data.upcomingExams.length === 0 ? (
           <EmptyState
             icon={GraduationCap}
-            title="No upcoming exams scheduled"
-            description="Add quiz, midsem, or endsem dates on the Timetable & Exams page to track countdowns."
+            title="Track upcoming exam dates and countdowns."
             action={
               <Link to="/timetable">
                 <Button variant="outline" size="sm">
-                  Schedule Exam <ArrowRight className="h-3.5 w-3.5" />
+                  Add an exam
                 </Button>
               </Link>
             }

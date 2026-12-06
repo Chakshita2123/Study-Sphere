@@ -17,6 +17,7 @@ export interface AssignmentDocument extends Document {
   status: AssignmentStatus;
   estimatedHours: number;
   completedAt?: Date;
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -70,6 +71,10 @@ const assignmentSchema = new Schema<AssignmentDocument>(
     completedAt: {
       type: Date,
     },
+    isSample: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -95,6 +100,7 @@ export function toAssignmentDto(
     | 'status'
     | 'estimatedHours'
     | 'completedAt'
+    | 'isSample'
     | 'createdAt'
     | 'updatedAt'
   >,
@@ -120,6 +126,7 @@ export function toAssignmentDto(
     isOverdue,
     deadlineStatus,
     ...(doc.completedAt ? { completedAt: doc.completedAt.toISOString() } : {}),
+    ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

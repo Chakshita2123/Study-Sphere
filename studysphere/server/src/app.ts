@@ -14,6 +14,7 @@ import { examRouter } from './routes/exam.routes';
 import { healthRouter } from './routes/health.routes';
 import { noteRouter } from './routes/note.routes';
 import { planRouter } from './routes/plan.routes';
+import { sampleDataRouter } from './routes/sampleData.routes';
 import { sessionRouter } from './routes/session.routes';
 import { subjectRouter } from './routes/subject.routes';
 import { timetableRouter } from './routes/timetable.routes';
@@ -89,6 +90,7 @@ export function createApp() {
   app.use('/api/v1/sessions', sessionRouter);
   app.use('/api/v1/ai', aiRouter);
   app.use('/api/v1/notes', noteRouter);
+  app.use('/api/v1/sample-data', sampleDataRouter);
 
   if (clientDistDir) {
     app.use(express.static(clientDistDir));

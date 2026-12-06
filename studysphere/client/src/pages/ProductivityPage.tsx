@@ -40,6 +40,7 @@ import {
   sessionKeys,
 } from '../api/sessions.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
@@ -249,13 +250,13 @@ export function ProductivityPage() {
     return (
       <EmptyState
         icon={BarChart3}
-        title="Add your subjects first"
-        description="Log study sessions per subject to see weekly charts, subject distribution donuts, and target rings."
+        title="Add a subject to start tracking study hours and streaks."
         action={
           <Link to="/attendance">
-            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
+            <Button variant="gradient">Add your first subject</Button>
           </Link>
         }
+        secondaryAction={<LoadSampleDataAction />}
       />
     );
   }
@@ -704,21 +705,12 @@ export function ProductivityPage() {
         ) : sessions.length === 0 ? (
           <EmptyState
             icon={Clock}
-            title="No study sessions logged"
-            description="Generate today's plan and mark blocks done, or log a manual study session."
+            title="Log your first focus session to build a study streak."
             action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/plan">
-                  <Button size="sm" variant="outline">
-                    <Wand2 className="h-3.5 w-3.5" />
-                    Generate Plan
-                  </Button>
-                </Link>
-                <Button size="sm" variant="gradient" onClick={openLogSheet}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Log Session
-                </Button>
-              </div>
+              <Button size="sm" variant="gradient" onClick={openLogSheet}>
+                <Plus className="h-3.5 w-3.5" />
+                Log a session
+              </Button>
             }
           />
         ) : (

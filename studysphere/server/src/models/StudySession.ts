@@ -11,6 +11,7 @@ export interface StudySessionDocument extends Document {
   source: 'manual' | 'plan';
   planBlockId?: string;
   note?: string;
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,6 +60,10 @@ const studySessionSchema = new Schema<StudySessionDocument>(
       trim: true,
       maxlength: 200,
     },
+    isSample: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -83,6 +88,7 @@ export function toStudySessionDto(doc: StudySessionDocument): StudySessionDto {
     source: doc.source,
     ...(doc.planBlockId ? { planBlockId: doc.planBlockId } : {}),
     ...(doc.note ? { note: doc.note } : {}),
+    ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

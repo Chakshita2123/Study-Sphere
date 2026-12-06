@@ -20,6 +20,7 @@ import { listSubjectsApi, subjectKeys, updateSubjectApi } from '../api/subjects.
 import { deleteTimetableSlotApi, listTimetableApi, timetableKeys } from '../api/timetable.api';
 import { ExamFormDialog } from '../components/timetable/ExamFormDialog';
 import { DAYS_OF_WEEK, TimetableSlotDialog } from '../components/timetable/TimetableSlotDialog';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
@@ -233,13 +234,13 @@ export function TimetablePage() {
     return (
       <EmptyState
         icon={CalendarClock}
-        title="Add your subjects first"
-        description="Your weekly timetable and exam countdowns link directly to your semester subjects."
+        title="Add a subject to build your timetable and exam countdowns."
         action={
           <Link to="/attendance">
-            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
+            <Button variant="gradient">Add your first subject</Button>
           </Link>
         }
+        secondaryAction={<LoadSampleDataAction />}
       />
     );
   }
@@ -423,8 +424,7 @@ export function TimetablePage() {
           {mobileSlots.length === 0 ? (
             <EmptyState
               icon={CalendarClock}
-              title={`No classes on ${activeMobileDay?.label ?? 'this day'}`}
-              description="Add a lecture or lab slot for this day, or switch tabs to inspect the rest of your week."
+              title={`No classes scheduled on ${activeMobileDay?.label ?? 'this day'}.`}
               action={
                 <Button
                   size="sm"
@@ -436,7 +436,7 @@ export function TimetablePage() {
                   }}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Add Class for {activeMobileDay?.short}
+                  Add a class
                 </Button>
               }
             />
@@ -537,8 +537,7 @@ export function TimetablePage() {
           {sortedExams.length === 0 ? (
             <EmptyState
               icon={GraduationCap}
-              title="No exams scheduled yet"
-              description="Add upcoming quizzes, midsems, or endsems to see live countdown chips and boost planner accuracy."
+              title="Add quiz, midsem, or endsem dates to track countdowns."
               action={
                 <Button
                   size="sm"
@@ -548,7 +547,7 @@ export function TimetablePage() {
                   }}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Schedule Exam
+                  Add an exam
                 </Button>
               }
             />

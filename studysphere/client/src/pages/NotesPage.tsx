@@ -27,6 +27,7 @@ import {
   uploadNoteApi,
 } from '../api/notes.api';
 import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
@@ -233,13 +234,13 @@ export function NotesPage() {
     return (
       <EmptyState
         icon={FolderOpen}
-        title="Add your subjects first"
-        description="PDF notes are organized by subject and searchable by title or tag."
+        title="Add a subject to organize your PDF notes and handouts."
         action={
           <Link to="/attendance">
-            <Button variant="gradient">Go to Attendance &amp; Subjects</Button>
+            <Button variant="gradient">Add your first subject</Button>
           </Link>
         }
+        secondaryAction={<LoadSampleDataAction />}
       />
     );
   }
@@ -327,12 +328,11 @@ export function NotesPage() {
       {notes.length === 0 ? (
         <EmptyState
           icon={FileText}
-          title="No PDF notes found"
-          description="Upload syllabus slides, handwritten scans, or summary PDFs to keep them searchable."
+          title="Keep your lecture slides, cheat sheets, and handouts in one vault."
           action={
             <Button variant="gradient" onClick={() => setUploadOpen(true)}>
               <Plus className="h-4 w-4" />
-              Upload First PDF
+              Upload first PDF
             </Button>
           }
         />

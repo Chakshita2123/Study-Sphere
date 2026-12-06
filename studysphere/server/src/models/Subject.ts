@@ -10,6 +10,7 @@ export interface SubjectDocument extends Document {
   difficulty: 1 | 2 | 3 | 4 | 5;
   attendanceTarget: number;
   weeklyStudyTargetHours: number;
+  isSample?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,6 +60,10 @@ const subjectSchema = new Schema<SubjectDocument>(
       max: 40,
       default: 4,
     },
+    isSample: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
@@ -77,6 +82,7 @@ export function toSubjectDto(doc: SubjectDocument): SubjectDto {
     difficulty: doc.difficulty,
     attendanceTarget: doc.attendanceTarget,
     weeklyStudyTargetHours: doc.weeklyStudyTargetHours,
+    ...(doc.isSample ? { isSample: true } : {}),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
