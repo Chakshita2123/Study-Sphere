@@ -70,7 +70,7 @@ export function LoginPage() {
       title="Welcome back"
       subtitle="Sign in to step back into your academic orbit."
     >
-      {import.meta.env.DEV && API_CONFIG_ERROR && (
+      {API_CONFIG_ERROR && (
         <div
           role="alert"
           className="mb-5 rounded-control border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-red-700 dark:text-destructive"

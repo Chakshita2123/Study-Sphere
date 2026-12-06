@@ -4,7 +4,7 @@ import { Building2, Check, Eye, EyeOff, Loader2, Lock, Mail, User } from 'lucide
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { ApiClientError } from '../api/client';
+import { API_CONFIG_ERROR, ApiClientError } from '../api/client';
 import { AuthSplitLayout } from '../components/auth/AuthSplitLayout';
 import { GoogleAuthButton } from '../components/auth/GoogleAuthButton';
 import { Button } from '../components/ui/button';
@@ -88,6 +88,16 @@ export function RegisterPage() {
       title="Create your account"
       subtitle="Set up your campus dashboard in under a minute."
     >
+      {API_CONFIG_ERROR && (
+        <div
+          role="alert"
+          className="mb-5 rounded-control border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-red-700 dark:text-destructive"
+        >
+          <p className="font-semibold">API configuration error</p>
+          <p className="mt-1">{API_CONFIG_ERROR}</p>
+        </div>
+      )}
+
       {serverError && (
         <div
           role="alert"

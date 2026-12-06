@@ -13,9 +13,12 @@ export interface ResolvedApiBaseConfig {
 
 /**
  * Normalizes and validates the configured API base URL (trim spaces, strip
- * trailing slashes, and require an absolute http:// or https:// URL).
+ * trailing slashes, and require https:// in production or http:///https:// in dev).
  */
-export function normalizeApiBaseUrl(rawValue: string | undefined): ResolvedApiBaseConfig {
+export function normalizeApiBaseUrl(
+  rawValue: string | undefined,
+  requireHttps = import.meta.env.PROD,
+): ResolvedApiBaseConfig {
   if (typeof rawValue !== 'string' || rawValue.trim() === '') {
     return { baseUrl: '', error: MISSING_CONFIG_MESSAGE };
   }
@@ -31,11 +34,18 @@ export function normalizeApiBaseUrl(rawValue: string | undefined): ResolvedApiBa
   } catch {
     return {
       baseUrl: '',
-      error: `Invalid API base URL "${trimmed}". VITE_API_URL must be an absolute http:// or https:// URL (for example, https://your-backend.onrender.com/api/v1).`,
+      error: `Invalid API base URL "${trimmed}". VITE_API_URL must be an absolute ${requireHttps ? 'https://' : 'http:// or https://'} URL (for example, https://study-sphere-ztyg.onrender.com/api/v1).`,
     };
   }
 
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  if (requireHttps) {
+    if (parsed.protocol !== 'https:') {
+      return {
+        baseUrl: '',
+        error: `Invalid API base URL protocol "${parsed.protocol}". Production builds require an https:// URL (for example, https://study-sphere-ztyg.onrender.com/api/v1).`,
+      };
+    }
+  } else if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return {
       baseUrl: '',
       error: `Invalid API base URL protocol "${parsed.protocol}". VITE_API_URL must start with http:// or https://.`,
@@ -88,9 +98,7 @@ export function requireApiBaseUrl(): string {
   if (!API_BASE_URL) {
     throw new ApiClientError(
       0,
-      import.meta.env.DEV && API_CONFIG_ERROR
-        ? API_CONFIG_ERROR
-        : 'API URL is not configured. Check the application configuration.',
+      API_CONFIG_ERROR || 'API URL is not configured. Check the application configuration.',
       'API_CONFIG_ERROR',
     );
   }

@@ -1,5 +1,6 @@
 import { Loader2, WifiOff } from 'lucide-react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { API_CONFIG_ERROR } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../ui/button';
 import { Card, CardContent } from '../ui/card';
@@ -24,11 +25,11 @@ function ApiUnreachableScreen({ onRetry, onSignOut }: { onRetry: () => void; onS
             <WifiOff className="h-5 w-5" />
           </div>
           <h1 className="font-display text-xl font-bold tracking-tight">
-            StudySphere server is unreachable
+            {API_CONFIG_ERROR ? 'API configuration error' : 'StudySphere server is unreachable'}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            We could not connect to the backend API. Make sure the server is running and try
-            again.
+            {API_CONFIG_ERROR ??
+              'We could not connect to the backend API. Make sure the server is running and try again.'}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Button variant="gradient" onClick={onRetry}>
