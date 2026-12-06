@@ -13,7 +13,8 @@ import { dashboardKeys } from '../api/dashboard.api';
 import { planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
 import { createSessionApi, sessionKeys } from '../api/sessions.api';
 import { Button } from '../components/ui/button';
-import { ConfirmDialog, Dialog } from '../components/ui/dialog';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
+import { Dialog } from '../components/ui/dialog';
 import { useToast } from '../components/ui/toast';
 import {
   clampDurationMinutes,
@@ -942,6 +943,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
             : 'Mark this planned block as done?'
         }
         confirmLabel="Mark Block Done"
+        tone="default"
         isPending={markPlanBlockDoneMutation.isPending}
       />
     </PomodoroContext.Provider>
