@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { resolveClientOrigins } from './cors';
 
 dotenv.config();
 
@@ -21,7 +22,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().min(1, 'GEMINI_MODEL is required'),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
-  CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL').default('http://localhost:5173'),
+  CLIENT_URL: z.string().optional(),
   DEFAULT_TIMEZONE: z
     .string()
     .default('Asia/Kolkata')
@@ -40,5 +41,11 @@ if (!parsed.success) {
   throw new Error('Environment validation failed. Check server/.env against server/.env.example.');
 }
 
-export const env = parsed.data;
+const allowedOrigins = resolveClientOrigins(parsed.data.CLIENT_URL, parsed.data.NODE_ENV);
+
+export const env = {
+  ...parsed.data,
+  CLIENT_URL: allowedOrigins.join(','),
+  ALLOWED_ORIGINS: allowedOrigins,
+};
 export { isValidTimeZone };

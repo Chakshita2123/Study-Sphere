@@ -134,7 +134,7 @@ cp client/.env.example client/.env
 | `GEMINI_API_KEY` | Google Gemini API key (server-side only) | `AIza...` |
 | `GEMINI_MODEL` | Gemini model ID | `gemini-2.5-flash` |
 | `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID for verifying ID tokens (optional) | `...apps.googleusercontent.com` |
-| `CLIENT_URL` | Allowed CORS origin in development (`development` / `test`) | `http://localhost:5173` |
+| `CLIENT_URL` | Comma-separated allowed CORS origin(s) (required in `production`) | `http://localhost:5173` |
 | `DEFAULT_TIMEZONE` | Default IANA timezone | `Asia/Kolkata` |
 | `PLANNER_END_OF_DAY` | Scheduler end-of-day cutoff (`HH:mm`) | `23:00` |
 | `SERVE_CLIENT` | Serve `client/dist` (`auto` \| `true` \| `false`) | `auto` |
@@ -187,7 +187,8 @@ StudySphere builds and runs as a single Node Web Service on Render: Express serv
 #### Render Environment Variables
 | Variable | Required | Value / Notes |
 | :--- | :---: | :--- |
-| `NODE_ENV` | Yes | `production` (enables static client serving, disables dev-only CORS) |
+| `NODE_ENV` | Yes | `production` |
+| `CLIENT_URL` | Yes | Comma-separated allowed frontend origin(s), e.g. `https://study-sphere-1-b02b.onrender.com` |
 | `MONGODB_URI` | Yes | MongoDB Atlas connection string |
 | `JWT_SECRET` | Yes | Random secret (`>= 16` chars) |
 | `JWT_EXPIRES_IN` | No | `7d` (default) |
@@ -200,7 +201,7 @@ StudySphere builds and runs as a single Node Web Service on Render: Express serv
 | `PLANNER_END_OF_DAY` | No | `23:00` (default) |
 | `SERVE_CLIENT` | No | `auto` (default; automatically serves `client/dist` when `NODE_ENV=production`) |
 
-> Note: `PORT` is injected automatically by Render, and `CLIENT_URL` is not needed in production because frontend and API share the same origin (`CORS` is enabled only outside `production`).
+> Note: `PORT` is injected automatically by Render. Set `CLIENT_URL` on the backend service to your frontend origin(s) (comma-separated, e.g. `https://study-sphere-1-b02b.onrender.com`) so browser requests and `OPTIONS` preflights succeed in production.
 
 ---
 

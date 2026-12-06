@@ -3,6 +3,7 @@ import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { createCorsOptions } from './config/cors';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware';
 import { aiRouter } from './routes/ai.routes';
@@ -42,7 +43,11 @@ export function createApp() {
       ? resolveClientDistDir()
       : null;
 
+  const corsMiddleware = cors(createCorsOptions(env.ALLOWED_ORIGINS));
+
   app.set('trust proxy', 1);
+  app.use(corsMiddleware);
+  app.options('*', corsMiddleware);
   app.use(
     helmet(
       clientDistDir
@@ -67,14 +72,6 @@ export function createApp() {
         : undefined,
     ),
   );
-  if (env.NODE_ENV !== 'production') {
-    app.use(
-      cors({
-        origin: env.CLIENT_URL,
-        credentials: true,
-      }),
-    );
-  }
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/health', healthRouter);

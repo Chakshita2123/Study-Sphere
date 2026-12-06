@@ -8,6 +8,7 @@ async function bootstrap(): Promise<void> {
   const app = createApp();
   const server = app.listen(env.PORT, () => {
     console.log(`StudySphere API listening on port ${env.PORT} (${env.NODE_ENV})`);
+    console.log(`Allowed CORS origins: ${env.ALLOWED_ORIGINS.join(', ')}`);
   });
 
   const shutdown = async (signal: string) => {
