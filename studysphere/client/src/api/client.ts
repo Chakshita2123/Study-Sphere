@@ -73,6 +73,7 @@ export const API_CONFIG_ERROR = resolvedApiConfig.error;
 
 if (import.meta.env.PROD && API_CONFIG_ERROR) {
   console.error(`[StudySphere API] ${API_CONFIG_ERROR}`);
+  throw new Error(`[StudySphere API] ${API_CONFIG_ERROR}`);
 }
 
 export class ApiClientError extends Error {
