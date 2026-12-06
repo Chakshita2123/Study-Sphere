@@ -1,11 +1,13 @@
 import type { PaginationMeta } from '@shared/types/api';
 import type { NoteDto } from '@shared/types/domain';
 import {
-  API_BASE_URL,
   ApiClientError,
+  HTML_RESPONSE_ERROR_MESSAGE,
   apiRequest,
   apiRequestWithMeta,
   getStoredToken,
+  isHtmlResponse,
+  requireApiBaseUrl,
 } from './client';
 
 export interface ListNotesParams {
@@ -54,10 +56,20 @@ export function uploadNoteApi(payload: {
 }
 
 export async function openNotePdfApi(noteId: string, fileName: string): Promise<void> {
+  const baseUrl = requireApiBaseUrl();
   const token = getStoredToken();
-  const response = await fetch(`${API_BASE_URL}/notes/${noteId}/download`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/notes/${noteId}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new ApiClientError(0, 'Unable to reach StudySphere server. Check your connection.', 'NETWORK_ERROR');
+  }
+
+  if (isHtmlResponse(response.headers.get('content-type'))) {
+    throw new ApiClientError(response.status, HTML_RESPONSE_ERROR_MESSAGE, 'INVALID_HTML_RESPONSE');
+  }
 
   if (!response.ok) {
     throw new ApiClientError(response.status, 'Failed to download PDF');

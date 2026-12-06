@@ -139,10 +139,10 @@ cp client/.env.example client/.env
 | `PLANNER_END_OF_DAY` | Scheduler end-of-day cutoff (`HH:mm`) | `23:00` |
 | `SERVE_CLIENT` | Serve `client/dist` (`auto` \| `true` \| `false`) | `auto` |
 
-**`client/.env`** (local development only; production builds automatically use `/api/v1`)
+**`client/.env`** (required for both local development and production builds; Vite bakes `VITE_*` values in at build time)
 | Variable | Description | Default / Example |
 | :--- | :--- | :--- |
-| `VITE_API_URL` | Backend REST API base URL in local dev (`VITE_API_BASE_URL` also supported) | `http://localhost:5000/api/v1` |
+| `VITE_API_URL` | Full backend REST API base URL including `/api/v1` (must be `http://` or `https://`, no trailing slash; `VITE_API_BASE_URL` also supported as fallback) | Dev: `http://localhost:5000/api/v1`<br>Prod: `https://your-backend.onrender.com/api/v1` |
 | `VITE_GOOGLE_CLIENT_ID` | Same Google OAuth Web Client ID (if omitted, Google button is hidden) | `...apps.googleusercontent.com` |
 
 ### Google Sign-In Setup (Optional — Google Identity Services)
@@ -194,6 +194,7 @@ StudySphere builds and runs as a single Node Web Service on Render: Express serv
 | `GEMINI_MODEL` | Yes | `gemini-2.5-flash` (or your configured Gemini model ID) |
 | `GEMINI_API_KEY` | Recommended | Google Gemini API key (server-side only; Plan My Day falls back locally if omitted) |
 | `GOOGLE_CLIENT_ID` | Optional | Google OAuth Web Client ID for verifying ID tokens |
+| `VITE_API_URL` | Yes | Full backend API base URL including `/api/v1` (e.g., `https://your-backend.onrender.com/api/v1`; inlined during `vite build`) |
 | `VITE_GOOGLE_CLIENT_ID` | Optional | Same Google OAuth Client ID (inlined during `vite build`) |
 | `DEFAULT_TIMEZONE` | No | `Asia/Kolkata` (default) |
 | `PLANNER_END_OF_DAY` | No | `23:00` (default) |
