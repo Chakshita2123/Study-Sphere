@@ -60,3 +60,23 @@ export function deleteSessionApi(id: string): Promise<{ deleted: true }> {
     method: 'DELETE',
   });
 }
+
+export interface CreateFocusInterruptionPayload {
+  clientRoundId: string;
+  subjectId?: string;
+  elapsedMinutes: number;
+  dateKey?: string;
+  reason: 'reset' | 'skipped' | 'cancelled';
+}
+
+export function recordFocusInterruptionApi(
+  payload: CreateFocusInterruptionPayload,
+): Promise<{ id: string; dateKey: string; elapsedMinutes: number; reason: string }> {
+  return apiRequest<{ id: string; dateKey: string; elapsedMinutes: number; reason: string }>(
+    '/sessions/interruptions',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}

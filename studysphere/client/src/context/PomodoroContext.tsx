@@ -8,12 +8,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { dashboardKeys } from '../api/dashboard.api';
-import { planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
-import { createSessionApi, sessionKeys } from '../api/sessions.api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, Coffee, Play, Sparkles } from 'lucide-react';
+import { dashboardKeys, getDashboardApi } from '../api/dashboard.api';
+import { getTodayPlanApi, planKeys, updatePlanBlockStatusApi } from '../api/plans.api';
+import {
+  createSessionApi,
+  getSessionAnalyticsApi,
+  recordFocusInterruptionApi,
+  sessionKeys,
+} from '../api/sessions.api';
+import { listSubjectsApi, subjectKeys } from '../api/subjects.api';
+import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
-import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { Dialog } from '../components/ui/dialog';
 import { useToast } from '../components/ui/toast';
 import {
@@ -60,6 +67,7 @@ interface PersistedPomodoroState {
   planContext: PlanBlockLink | null;
   soundEnabled: boolean;
   notificationsEnabled: boolean;
+  autoStartBreaks: boolean;
   loggedRoundIds: string[];
 }
 
@@ -69,6 +77,15 @@ interface PendingSkipPrompt {
   subjectId: string;
   note: string;
   startedAtIso: string | null;
+  planContext: PlanBlockLink | null;
+}
+
+interface FocusCompletionSummary {
+  subjectId: string;
+  durationMinutes: number;
+  roundsCompletedToday: number;
+  nextBreakPhase: 'short_break' | 'long_break';
+  autoStartedBreak: boolean;
   planContext: PlanBlockLink | null;
 }
 
@@ -85,6 +102,7 @@ interface PomodoroContextValue {
   planContext: PlanBlockLink | null;
   soundEnabled: boolean;
   notificationsEnabled: boolean;
+  autoStartBreaks: boolean;
   notificationPermission: NotificationPermission | 'unsupported';
   start: () => void;
   pause: () => void;
@@ -97,6 +115,7 @@ interface PomodoroContextValue {
   setNote: (note: string) => void;
   toggleSound: () => void;
   toggleNotifications: () => Promise<void>;
+  toggleAutoStartBreaks: () => void;
   startFocusFromPlanBlock: (params: {
     subjectId?: string;
     durationMinutes: number;
@@ -137,6 +156,7 @@ function createInitialState(timeZone: string): PersistedPomodoroState {
     planContext: null,
     soundEnabled: true,
     notificationsEnabled: false,
+    autoStartBreaks: false,
     loggedRoundIds: [],
   };
 }
@@ -202,6 +222,8 @@ function loadStoredState(storageKey: string, timeZone: string): PersistedPomodor
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
       notificationsEnabled:
         typeof parsed.notificationsEnabled === 'boolean' ? parsed.notificationsEnabled : false,
+      autoStartBreaks:
+        typeof parsed.autoStartBreaks === 'boolean' ? parsed.autoStartBreaks : false,
       loggedRoundIds: Array.isArray(parsed.loggedRoundIds)
         ? parsed.loggedRoundIds.filter((id): id is string => typeof id === 'string').slice(-50)
         : [],
@@ -225,7 +247,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [announcement, setAnnouncement] = useState<string>('');
   const [pendingSkipPrompt, setPendingSkipPrompt] = useState<PendingSkipPrompt | null>(null);
-  const [pendingPlanConfirm, setPendingPlanConfirm] = useState<PlanBlockLink | null>(null);
+  const [completionSummary, setCompletionSummary] = useState<FocusCompletionSummary | null>(null);
+  const [summaryPlanMarkedDone, setSummaryPlanMarkedDone] = useState(false);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
     () => (typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'),
   );
@@ -233,13 +256,39 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   // Guard against double completion / double logging across rapid ticks or refreshes
   const handlingRoundRef = useRef<string | null>(null);
   const loggedRoundIdsRef = useRef<Set<string>>(new Set(state.loggedRoundIds));
+  const recordedInterruptionIdsRef = useRef<Set<string>>(new Set());
+
+  const summaryOpen = Boolean(completionSummary);
+  const subjectsQuery = useQuery({
+    queryKey: subjectKeys.all,
+    queryFn: listSubjectsApi,
+    enabled: summaryOpen && Boolean(user),
+  });
+  const dashboardQuery = useQuery({
+    queryKey: dashboardKeys.all,
+    queryFn: getDashboardApi,
+    enabled: summaryOpen && Boolean(user),
+  });
+  const todayPlanQuery = useQuery({
+    queryKey: planKeys.today,
+    queryFn: getTodayPlanApi,
+    enabled: summaryOpen && Boolean(user),
+  });
+  const analyticsSummaryQuery = useQuery({
+    queryKey: sessionKeys.analytics(7),
+    queryFn: () => getSessionAnalyticsApi(7),
+    enabled: summaryOpen && Boolean(user),
+  });
 
   // Reload user-scoped state when active user changes
   useEffect(() => {
     const loaded = loadStoredState(storageKey, timeZone);
     loggedRoundIdsRef.current = new Set(loaded.loggedRoundIds);
+    recordedInterruptionIdsRef.current = new Set();
     handlingRoundRef.current = null;
     setState(loaded);
+    setCompletionSummary(null);
+    setSummaryPlanMarkedDone(false);
     setNowMs(Date.now());
   }, [storageKey, timeZone]);
 
@@ -256,15 +305,48 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     mutationFn: ({ planId, blockId }: { planId: string; blockId: string }) =>
       updatePlanBlockStatusApi(planId, blockId, 'done'),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: planKeys.today });
+      void queryClient.invalidateQueries({ queryKey: planKeys.all });
       void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+      void queryClient.invalidateQueries({ queryKey: sessionKeys.all });
+      setSummaryPlanMarkedDone(true);
       toast({ variant: 'success', title: 'Plan block marked done' });
-      setPendingPlanConfirm(null);
     },
     onError: () => {
       toast({ variant: 'error', title: 'Could not mark plan block done' });
     },
   });
+
+  const recordInterruption = useCallback(
+    async (params: {
+      roundId: string;
+      subjectId: string;
+      elapsedMinutes: number;
+      reason: 'reset' | 'skipped' | 'cancelled';
+    }) => {
+      if (!user) return;
+      const { roundId, subjectId, elapsedMinutes, reason } = params;
+      if (
+        loggedRoundIdsRef.current.has(roundId) ||
+        recordedInterruptionIdsRef.current.has(roundId)
+      ) {
+        return;
+      }
+      recordedInterruptionIdsRef.current.add(roundId);
+      try {
+        await recordFocusInterruptionApi({
+          clientRoundId: roundId,
+          ...(subjectId ? { subjectId } : {}),
+          elapsedMinutes,
+          dateKey: getTodayKey(timeZone),
+          reason,
+        });
+        void queryClient.invalidateQueries({ queryKey: sessionKeys.all });
+      } catch {
+        recordedInterruptionIdsRef.current.delete(roundId);
+      }
+    },
+    [queryClient, timeZone, user],
+  );
 
   const logCompletedFocusSession = useCallback(
     async (params: {
@@ -296,15 +378,12 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
           ...(planContext ? { planId: planContext.planId, planBlockId: planContext.blockId } : {}),
           note: note.trim() || undefined,
         });
-        void queryClient.invalidateQueries({ queryKey: sessionKeys.all });
-        void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
-        void queryClient.invalidateQueries({ queryKey: planKeys.today });
-
-        if (planContext) {
-          setPendingPlanConfirm(planContext);
-        }
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: sessionKeys.all }),
+          queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
+          queryClient.invalidateQueries({ queryKey: planKeys.all }),
+        ]);
       } catch {
-        // Keep roundId in logged set only on success? Allow retry only if never recorded
         loggedRoundIdsRef.current.delete(roundId);
         toast({
           variant: 'error',
@@ -317,14 +396,19 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   );
 
   const notifyPhaseFinished = useCallback(
-    (finishedPhase: PomodoroPhase, nextPhase: PomodoroPhase, loggedMinutes: number) => {
+    (
+      finishedPhase: PomodoroPhase,
+      nextPhase: PomodoroPhase,
+      loggedMinutes: number,
+      autoStarted: boolean,
+    ) => {
       const finishedLabel = getPhaseLabel(finishedPhase);
       const nextLabel = getPhaseLabel(nextPhase);
       const body =
         finishedPhase === 'focus'
           ? loggedMinutes > 0
-            ? `Logged ${loggedMinutes} minutes. Up next: ${nextLabel}.`
-            : `Round complete. Up next: ${nextLabel}.`
+            ? `Logged ${loggedMinutes} minutes. ${autoStarted ? `${nextLabel} started.` : `Up next: ${nextLabel}.`}`
+            : `Round complete. ${autoStarted ? `${nextLabel} started.` : `Up next: ${nextLabel}.`}`
           : `${finishedLabel} finished. Ready for ${nextLabel}.`;
 
       if (state.soundEnabled) {
@@ -369,6 +453,11 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       );
       const nextDurationMs = getPhaseDurationMs(nextPhase, snapshot.durations);
       const todayKey = getTodayKey(timeZone);
+      const now = Date.now();
+      const autoStartBreak =
+        snapshot.phase === 'focus' &&
+        snapshot.autoStartBreaks &&
+        (nextPhase === 'short_break' || nextPhase === 'long_break');
 
       const loggingEval = evaluateFocusRoundLogging({
         phase: snapshot.phase,
@@ -388,26 +477,42 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      const nextRoundsToday = focusCompleted
+        ? (snapshot.completedDateKey === todayKey ? snapshot.completedFocusRoundsToday : 0) + 1
+        : snapshot.completedDateKey === todayKey
+          ? snapshot.completedFocusRoundsToday
+          : 0;
+
+      if (snapshot.phase === 'focus' && (nextPhase === 'short_break' || nextPhase === 'long_break')) {
+        setSummaryPlanMarkedDone(false);
+        setCompletionSummary({
+          subjectId: snapshot.subjectId,
+          durationMinutes: loggingEval.shouldLog
+            ? loggingEval.durationMinutes
+            : Math.round(snapshot.totalDurationMs / 60_000),
+          roundsCompletedToday: nextRoundsToday,
+          nextBreakPhase: nextPhase,
+          autoStartedBreak: autoStartBreak,
+          planContext: snapshot.planContext,
+        });
+      }
+
       setState((prev) => ({
         ...prev,
         phase: nextPhase,
-        status: 'idle',
-        targetEndMs: null,
+        status: autoStartBreak ? 'running' : 'idle',
+        targetEndMs: autoStartBreak ? now + nextDurationMs : null,
         remainingMs: nextDurationMs,
         totalDurationMs: nextDurationMs,
-        startedAtIso: null,
-        currentRoundId: null,
+        startedAtIso: autoStartBreak ? new Date(now).toISOString() : null,
+        currentRoundId: autoStartBreak ? generateClientRoundId() : null,
         planContext: null,
         completedFocusRoundsInCycle: nextRoundsInCycle,
         completedDateKey: todayKey,
-        completedFocusRoundsToday: focusCompleted
-          ? (prev.completedDateKey === todayKey ? prev.completedFocusRoundsToday : 0) + 1
-          : prev.completedDateKey === todayKey
-            ? prev.completedFocusRoundsToday
-            : 0,
+        completedFocusRoundsToday: nextRoundsToday,
       }));
 
-      notifyPhaseFinished(snapshot.phase, nextPhase, loggingEval.durationMinutes);
+      notifyPhaseFinished(snapshot.phase, nextPhase, loggingEval.durationMinutes, autoStartBreak);
     },
     [logCompletedFocusSession, notifyPhaseFinished, timeZone],
   );
@@ -474,6 +579,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     const durationMs = getPhaseDurationMs(state.phase, state.durations);
     const roundId = generateClientRoundId();
     handlingRoundRef.current = null;
+    setCompletionSummary(null);
     setNowMs(now);
     setState((prev) => ({
       ...prev,
@@ -519,6 +625,24 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   }, [state.status, state.phase]);
 
   const reset = useCallback(() => {
+    if (state.phase === 'focus' && state.status !== 'idle' && state.currentRoundId) {
+      const remaining = computeRemainingMs({
+        status: state.status,
+        targetEndMs: state.targetEndMs,
+        remainingMs: state.remainingMs,
+        nowMs: Date.now(),
+      });
+      const elapsedMinutes = Math.floor(
+        Math.max(0, state.totalDurationMs - remaining) / 60_000,
+      );
+      void recordInterruption({
+        roundId: state.currentRoundId,
+        subjectId: state.subjectId,
+        elapsedMinutes,
+        reason: 'reset',
+      });
+    }
+
     const durationMs = getPhaseDurationMs(state.phase, state.durations);
     handlingRoundRef.current = null;
     setState((prev) => ({
@@ -532,10 +656,29 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       planContext: null,
     }));
     setAnnouncement(`${getPhaseLabel(state.phase)} reset.`);
-  }, [state.phase, state.durations]);
+  }, [
+    state.phase,
+    state.status,
+    state.currentRoundId,
+    state.targetEndMs,
+    state.remainingMs,
+    state.totalDurationMs,
+    state.subjectId,
+    state.durations,
+    recordInterruption,
+  ]);
 
   const advancePhaseWithoutLogging = useCallback(
-    (skippedFocusUnderMinimum = false) => {
+    (skippedFocus: boolean, elapsedMinutes = 0, roundId: string | null = null) => {
+      if (skippedFocus && roundId) {
+        void recordInterruption({
+          roundId,
+          subjectId: state.subjectId,
+          elapsedMinutes,
+          reason: 'skipped',
+        });
+      }
+
       const { nextPhase, nextRoundsInCycle } = getNextPhaseTransition(
         state.phase,
         state.completedFocusRoundsInCycle,
@@ -556,16 +699,23 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         completedFocusRoundsInCycle: nextRoundsInCycle,
       }));
 
-      if (skippedFocusUnderMinimum) {
+      if (skippedFocus) {
         toast({
           variant: 'info',
           title: 'Focus round skipped',
-          description: `Elapsed time was under ${MIN_LOG_MINUTES} minutes, so no session was logged.`,
+          description: `Under ${MIN_LOG_MINUTES} minutes or skipped without logging — recorded as interrupted.`,
         });
       }
       setAnnouncement(`Switched to ${getPhaseLabel(nextPhase)}.`);
     },
-    [state.phase, state.completedFocusRoundsInCycle, state.durations, toast],
+    [
+      state.phase,
+      state.completedFocusRoundsInCycle,
+      state.durations,
+      state.subjectId,
+      recordInterruption,
+      toast,
+    ],
   );
 
   const skip = useCallback(() => {
@@ -605,7 +755,10 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      advancePhaseWithoutLogging(true);
+      const elapsedMinutes = Math.floor(
+        Math.max(0, state.totalDurationMs - remaining) / 60_000,
+      );
+      advancePhaseWithoutLogging(true, elapsedMinutes, state.currentRoundId);
       return;
     }
 
@@ -623,6 +776,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     );
     const nextDurationMs = getPhaseDurationMs(nextPhase, state.durations);
     const todayKey = getTodayKey(timeZone);
+    const now = Date.now();
+    const autoStartBreak =
+      state.autoStartBreaks && (nextPhase === 'short_break' || nextPhase === 'long_break');
 
     void logCompletedFocusSession({
       roundId: prompt.roundId,
@@ -633,20 +789,34 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       planContext: prompt.planContext,
     });
 
+    const nextRoundsToday =
+      (state.completedDateKey === todayKey ? state.completedFocusRoundsToday : 0) + 1;
+
+    if (nextPhase === 'short_break' || nextPhase === 'long_break') {
+      setSummaryPlanMarkedDone(false);
+      setCompletionSummary({
+        subjectId: prompt.subjectId,
+        durationMinutes: prompt.elapsedMinutes,
+        roundsCompletedToday: nextRoundsToday,
+        nextBreakPhase: nextPhase,
+        autoStartedBreak: autoStartBreak,
+        planContext: prompt.planContext,
+      });
+    }
+
     setState((prev) => ({
       ...prev,
       phase: nextPhase,
-      status: 'idle',
-      targetEndMs: null,
+      status: autoStartBreak ? 'running' : 'idle',
+      targetEndMs: autoStartBreak ? now + nextDurationMs : null,
       remainingMs: nextDurationMs,
       totalDurationMs: nextDurationMs,
-      startedAtIso: null,
-      currentRoundId: null,
+      startedAtIso: autoStartBreak ? new Date(now).toISOString() : null,
+      currentRoundId: autoStartBreak ? generateClientRoundId() : null,
       planContext: null,
       completedFocusRoundsInCycle: nextRoundsInCycle,
       completedDateKey: todayKey,
-      completedFocusRoundsToday:
-        (prev.completedDateKey === todayKey ? prev.completedFocusRoundsToday : 0) + 1,
+      completedFocusRoundsToday: nextRoundsToday,
     }));
 
     toast({
@@ -660,6 +830,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     state.phase,
     state.completedFocusRoundsInCycle,
     state.durations,
+    state.autoStartBreaks,
+    state.completedDateKey,
+    state.completedFocusRoundsToday,
     timeZone,
     logCompletedFocusSession,
     toast,
@@ -727,6 +900,10 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }));
   }, []);
 
+  const toggleAutoStartBreaks = useCallback(() => {
+    setState((prev) => ({ ...prev, autoStartBreaks: !prev.autoStartBreaks }));
+  }, []);
+
   const toggleNotifications = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       toast({
@@ -775,6 +952,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       const roundId = generateClientRoundId();
       handlingRoundRef.current = null;
+      setCompletionSummary(null);
       setNowMs(now);
       setState((prev) => ({
         ...prev,
@@ -802,6 +980,77 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const startNextFocusFromSummary = useCallback(
+    (recommended?: {
+      subjectId?: string;
+      durationMinutes?: number;
+      note?: string;
+      planBlock?: PlanBlockLink;
+    }) => {
+      setCompletionSummary(null);
+      if (recommended?.planBlock) {
+        startFocusFromPlanBlock({
+          subjectId: recommended.subjectId,
+          durationMinutes: recommended.durationMinutes ?? state.durations.focusMinutes,
+          note: recommended.note ?? recommended.planBlock.blockTitle,
+          planId: recommended.planBlock.planId,
+          blockId: recommended.planBlock.blockId,
+          blockTitle: recommended.planBlock.blockTitle,
+        });
+        return;
+      }
+
+      const now = Date.now();
+      const durationMs = getPhaseDurationMs('focus', state.durations);
+      const roundId = generateClientRoundId();
+      handlingRoundRef.current = null;
+      setNowMs(now);
+      setState((prev) => ({
+        ...prev,
+        phase: 'focus',
+        status: 'running',
+        totalDurationMs: durationMs,
+        remainingMs: durationMs,
+        targetEndMs: now + durationMs,
+        startedAtIso: new Date(now).toISOString(),
+        currentRoundId: roundId,
+        subjectId: recommended?.subjectId ?? prev.subjectId,
+        note: recommended?.note ?? prev.note,
+        planContext: null,
+      }));
+      setAnnouncement('Started next focus round.');
+    },
+    [startFocusFromPlanBlock, state.durations],
+  );
+
+  const startBreakFromSummary = useCallback(() => {
+    setCompletionSummary(null);
+    if (state.status === 'running') {
+      return;
+    }
+    const targetPhase: PomodoroPhase =
+      state.phase === 'short_break' || state.phase === 'long_break'
+        ? state.phase
+        : 'short_break';
+    const now = Date.now();
+    const durationMs = getPhaseDurationMs(targetPhase, state.durations);
+    const roundId = generateClientRoundId();
+    handlingRoundRef.current = null;
+    setNowMs(now);
+    setState((prev) => ({
+      ...prev,
+      phase: targetPhase,
+      status: 'running',
+      totalDurationMs: durationMs,
+      remainingMs: durationMs,
+      targetEndMs: now + durationMs,
+      startedAtIso: new Date(now).toISOString(),
+      currentRoundId: roundId,
+      planContext: null,
+    }));
+    setAnnouncement(`${getPhaseLabel(targetPhase)} started.`);
+  }, [state.status, state.phase, state.durations]);
+
   const startDevQuickRound = useMemo(() => {
     if (!import.meta.env.DEV) return undefined;
     return () => {
@@ -809,6 +1058,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       const durationMs = 10_000;
       const roundId = generateClientRoundId();
       handlingRoundRef.current = null;
+      setCompletionSummary(null);
       setNowMs(now);
       setState((prev) => ({
         ...prev,
@@ -819,9 +1069,79 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         startedAtIso: new Date(now).toISOString(),
         currentRoundId: roundId,
       }));
-      setAnnouncement(`Started 10-second development test round.`);
+      setAnnouncement('Started 10-second development test round.');
     };
   }, []);
+
+  // Compute completion summary view details
+  const summarySubject = useMemo(() => {
+    if (!completionSummary?.subjectId) return undefined;
+    return (subjectsQuery.data ?? []).find((s) => s.id === completionSummary.subjectId);
+  }, [completionSummary?.subjectId, subjectsQuery.data]);
+
+  const nextRecommended = useMemo(() => {
+    if (!completionSummary) return null;
+
+    const pendingBlock = todayPlanQuery.data?.blocks.find(
+      (b) =>
+        b.type === 'study' &&
+        b.status === 'pending' &&
+        b.blockId !== completionSummary.planContext?.blockId,
+    );
+
+    if (pendingBlock && todayPlanQuery.data) {
+      const subj = pendingBlock.subjectId
+        ? (subjectsQuery.data ?? []).find((s) => s.id === pendingBlock.subjectId)
+        : undefined;
+      return {
+        sourceLabel: 'Next in Plan My Day',
+        title: pendingBlock.title,
+        meta: `${subj ? `${subj.code} · ` : ''}${pendingBlock.startTime} (${pendingBlock.durationMinutes}m)`,
+        subjectId: pendingBlock.subjectId,
+        durationMinutes: pendingBlock.durationMinutes,
+        note: pendingBlock.title,
+        planBlock: {
+          planId: todayPlanQuery.data.id,
+          blockId: pendingBlock.blockId,
+          blockTitle: pendingBlock.title,
+        },
+      };
+    }
+
+    const topMove = dashboardQuery.data?.nextMoves?.[0];
+    if (topMove) {
+      return {
+        sourceLabel: 'Top Priority',
+        title: topMove.title,
+        meta: `${topMove.subjectCode} · ${topMove.why}`,
+        subjectId: topMove.subjectId,
+        durationMinutes: state.durations.focusMinutes,
+        note: topMove.title,
+      };
+    }
+
+    return null;
+  }, [
+    completionSummary,
+    todayPlanQuery.data,
+    dashboardQuery.data,
+    subjectsQuery.data,
+    state.durations.focusMinutes,
+  ]);
+
+  const dailyTargetHours = user?.dailyStudyTargetHours ?? 4;
+  const serverTodayHours =
+    analyticsSummaryQuery.data?.todayHours ?? dashboardQuery.data?.todayLoggedHours ?? 0;
+  const todayHoursForSummary = Math.max(
+    serverTodayHours,
+    completionSummary && completionSummary.durationMinutes >= MIN_LOG_MINUTES
+      ? Math.round((completionSummary.durationMinutes / 60) * 100) / 100
+      : 0,
+  );
+  const summaryTargetPct = Math.min(
+    100,
+    Math.round((todayHoursForSummary / Math.max(0.5, dailyTargetHours)) * 100),
+  );
 
   const value = useMemo<PomodoroContextValue>(
     () => ({
@@ -837,6 +1157,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       planContext: state.planContext,
       soundEnabled: state.soundEnabled,
       notificationsEnabled: state.notificationsEnabled,
+      autoStartBreaks: state.autoStartBreaks,
       notificationPermission: notifPermission,
       start,
       pause,
@@ -849,6 +1170,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       setNote,
       toggleSound,
       toggleNotifications,
+      toggleAutoStartBreaks,
       startFocusFromPlanBlock,
       startDevQuickRound,
     }),
@@ -865,6 +1187,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       state.planContext,
       state.soundEnabled,
       state.notificationsEnabled,
+      state.autoStartBreaks,
       notifPermission,
       start,
       pause,
@@ -877,6 +1200,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       setNote,
       toggleSound,
       toggleNotifications,
+      toggleAutoStartBreaks,
       startFocusFromPlanBlock,
       startDevQuickRound,
     ],
@@ -912,8 +1236,13 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
             type="button"
             variant="ghost"
             onClick={() => {
+              const prompt = pendingSkipPrompt;
               setPendingSkipPrompt(null);
-              advancePhaseWithoutLogging(false);
+              advancePhaseWithoutLogging(
+                true,
+                prompt?.elapsedMinutes ?? 0,
+                prompt?.roundId ?? null,
+              );
             }}
           >
             Skip without logging
@@ -924,28 +1253,145 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         </div>
       </Dialog>
 
-      {/* Plan My Day Block Completion Confirmation */}
-      <ConfirmDialog
-        open={Boolean(pendingPlanConfirm)}
-        onClose={() => setPendingPlanConfirm(null)}
-        onConfirm={() => {
-          if (pendingPlanConfirm) {
-            markPlanBlockDoneMutation.mutate({
-              planId: pendingPlanConfirm.planId,
-              blockId: pendingPlanConfirm.blockId,
-            });
-          }
-        }}
-        title="Mark planned block as done?"
+      {/* Focus Round Completion Summary */}
+      <Dialog
+        open={Boolean(completionSummary)}
+        onClose={() => setCompletionSummary(null)}
+        title="Focus round complete!"
         description={
-          pendingPlanConfirm
-            ? `Your focus session was logged. Would you also like to mark "${pendingPlanConfirm.blockTitle}" as done in Plan My Day?`
-            : 'Mark this planned block as done?'
+          completionSummary?.autoStartedBreak
+            ? `${getPhaseLabel(completionSummary.nextBreakPhase)} started automatically.`
+            : `Great work. Ready for ${getPhaseLabel(completionSummary?.nextBreakPhase ?? 'short_break')} or another focus round.`
         }
-        confirmLabel="Mark Block Done"
-        tone="default"
-        isPending={markPlanBlockDoneMutation.isPending}
-      />
+      >
+        {completionSummary && (
+          <div className="space-y-4">
+            {/* Subject + Minutes + Rounds Today */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <div className="rounded-control border bg-background/70 p-3">
+                <p className="text-[11px] font-medium text-muted-foreground">Subject</p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
+                  {summarySubject ? `${summarySubject.code} · ${summarySubject.name}` : 'General Focus'}
+                </p>
+              </div>
+              <div className="rounded-control border bg-background/70 p-3">
+                <p className="text-[11px] font-medium text-muted-foreground">Focused</p>
+                <p className="mt-0.5 font-display text-lg font-bold tabular-nums text-foreground">
+                  {completionSummary.durationMinutes} min
+                </p>
+              </div>
+              <div className="rounded-control border bg-background/70 p-3">
+                <p className="text-[11px] font-medium text-muted-foreground">Rounds Today</p>
+                <p className="mt-0.5 font-display text-lg font-bold tabular-nums text-foreground">
+                  {Math.max(
+                    completionSummary.roundsCompletedToday,
+                    analyticsSummaryQuery.data?.focusRoundsToday ?? 0,
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Daily Study Target Progress */}
+            <div className="space-y-1.5 rounded-control border bg-background/70 p-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-muted-foreground">Daily Study Target</span>
+                <span className="font-semibold tabular-nums text-foreground">
+                  {todayHoursForSummary}h / {dailyTargetHours}h ({summaryTargetPct}%)
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuenow={summaryTargetPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Daily study target progress: ${summaryTargetPct}%`}
+                className="h-2 w-full overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className="h-full rounded-full bg-orbit-gradient transition-all duration-300 motion-reduce:transition-none"
+                  style={{ width: `${summaryTargetPct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Linked Plan My Day Block Confirmation */}
+            {completionSummary.planContext && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-primary/25 bg-primary/[0.05] p-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                    Planned Block
+                  </p>
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {completionSummary.planContext.blockTitle}
+                  </p>
+                </div>
+                {summaryPlanMarkedDone ? (
+                  <Badge variant="success">Marked done</Badge>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={markPlanBlockDoneMutation.isPending}
+                    onClick={() => {
+                      if (completionSummary.planContext) {
+                        markPlanBlockDoneMutation.mutate({
+                          planId: completionSummary.planContext.planId,
+                          blockId: completionSummary.planContext.blockId,
+                        });
+                      }
+                    }}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                    Mark block done
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* Next Recommended Item */}
+            {nextRecommended && (
+              <div className="rounded-control border bg-muted/40 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                  <Sparkles className="h-3 w-3" />
+                  <span>{nextRecommended.sourceLabel}</span>
+                </div>
+                <p className="mt-1 truncate text-sm font-semibold text-foreground">
+                  {nextRecommended.title}
+                </p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {nextRecommended.meta}
+                </p>
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCompletionSummary(null)}
+              >
+                Done
+              </Button>
+              {!completionSummary.autoStartedBreak && (
+                <Button type="button" variant="outline" onClick={startBreakFromSummary}>
+                  <Coffee className="h-4 w-4" />
+                  Start break
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="gradient"
+                onClick={() => startNextFocusFromSummary(nextRecommended ?? undefined)}
+              >
+                <Play className="h-4 w-4" />
+                Start next focus
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </PomodoroContext.Provider>
   );
 }

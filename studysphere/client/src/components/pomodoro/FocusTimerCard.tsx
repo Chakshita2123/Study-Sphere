@@ -52,6 +52,7 @@ export function FocusTimerCard({ subjects, roundsTodayFromServer }: FocusTimerCa
     planContext,
     soundEnabled,
     notificationsEnabled,
+    autoStartBreaks,
     notificationPermission,
     start,
     pause,
@@ -64,6 +65,7 @@ export function FocusTimerCard({ subjects, roundsTodayFromServer }: FocusTimerCa
     setNote,
     toggleSound,
     toggleNotifications,
+    toggleAutoStartBreaks,
     startDevQuickRound,
   } = usePomodoro();
 
@@ -420,6 +422,35 @@ export function FocusTimerCard({ subjects, roundsTodayFromServer }: FocusTimerCa
                   }
                 />
               </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">Auto-start breaks</p>
+                <p className="text-xs text-muted-foreground">
+                  Automatically start Short or Long Break when a focus round completes.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoStartBreaks}
+                aria-label="Auto-start breaks"
+                onClick={toggleAutoStartBreaks}
+                className={cn(
+                  'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                  autoStartBreaks
+                    ? 'border-primary bg-primary'
+                    : 'border-border bg-muted',
+                )}
+              >
+                <span
+                  className={cn(
+                    'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform motion-reduce:transition-none',
+                    autoStartBreaks ? 'translate-x-6' : 'translate-x-1',
+                  )}
+                />
+              </button>
             </div>
           </div>
         )}

@@ -37,6 +37,15 @@ export const sessionAnalyticsQuerySchema = z.object({
   days: z.coerce.number().int().min(7).max(30).optional().default(7),
 });
 
+export const createInterruptionSchema = z.object({
+  clientRoundId: z.string().trim().min(8).max(120),
+  subjectId: objectIdSchema.optional(),
+  elapsedMinutes: z.coerce.number().int().min(0).max(720),
+  dateKey: dateKeySchema.optional(),
+  reason: z.enum(['reset', 'skipped', 'cancelled']),
+});
+
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;
 export type ListSessionsQuery = z.infer<typeof listSessionsQuerySchema>;
 export type SessionAnalyticsQuery = z.infer<typeof sessionAnalyticsQuerySchema>;
+export type CreateInterruptionInput = z.infer<typeof createInterruptionSchema>;

@@ -3,6 +3,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
+  CalendarCheck2,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -10,6 +12,7 @@ import {
   Loader2,
   Plus,
   Sparkles,
+  Sunrise,
   Timer,
   Trash2,
   Trophy,
@@ -45,6 +48,7 @@ import { LoadSampleDataAction } from '../components/onboarding/useSampleData';
 import { FocusTimerCard } from '../components/pomodoro/FocusTimerCard';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
+import { Card, CardContent } from '../components/ui/card';
 import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { SideSheet } from '../components/ui/dialog';
 import { EmptyState } from '../components/ui/empty-state';
@@ -405,6 +409,94 @@ export function ProductivityPage() {
               icon={Sparkles}
               tone={analytics.bestFocusDay ? 'warning' : 'default'}
             />
+          </div>
+
+          {/* Pomodoro Focus Insights Compact Row */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card className="h-full hover:shadow-orbit-md">
+              <CardContent className="flex h-full flex-col justify-between gap-2 p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Avg Focus Duration
+                  </p>
+                  <Clock className="h-4 w-4 shrink-0 text-primary" />
+                </div>
+                <div>
+                  <p className="font-display text-xl font-bold tabular-nums text-foreground">
+                    {(analytics.averageFocusDurationMinutes ?? 0) > 0
+                      ? `${analytics.averageFocusDurationMinutes}m`
+                      : '—'}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {(analytics.averageFocusDurationMinutes ?? 0) > 0
+                      ? 'Completed focus rounds only'
+                      : 'No completed focus rounds yet'}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="h-full hover:shadow-orbit-md">
+              <CardContent className="flex h-full flex-col justify-between gap-2 p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Weekly Consistency
+                  </p>
+                  <CalendarCheck2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-success" />
+                </div>
+                <div>
+                  <p className="font-display text-xl font-bold tabular-nums text-foreground">
+                    {analytics.weeklyConsistencyDays ?? 0} of 7 days
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Days with at least one study session
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="h-full hover:shadow-orbit-md">
+              <CardContent className="flex h-full flex-col justify-between gap-2 p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Most Productive Time
+                  </p>
+                  <Sunrise className="h-4 w-4 shrink-0 text-amber-600 dark:text-warning" />
+                </div>
+                <div>
+                  <p className="font-display text-lg font-bold leading-snug text-foreground">
+                    {analytics.mostProductiveWindow
+                      ? analytics.mostProductiveWindow.label
+                      : 'Not enough data yet'}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {analytics.mostProductiveWindow
+                      ? `${analytics.mostProductiveWindow.minutes}m focused over last 30 days`
+                      : 'Log 5+ sessions in 30 days to see peak hours'}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="h-full hover:shadow-orbit-md">
+              <CardContent className="flex h-full flex-col justify-between gap-2 p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Rounds This Week
+                  </p>
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-info" />
+                </div>
+                <div>
+                  <p className="font-display text-lg font-bold tabular-nums text-foreground">
+                    {analytics.weeklyCompletedFocusRounds ?? 0} completed ·{' '}
+                    {analytics.weeklyInterruptedFocusRounds ?? 0} interrupted
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Interrupted rounds do not add study hours
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}

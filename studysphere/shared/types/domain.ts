@@ -201,6 +201,13 @@ export interface SubjectStudyBreakdown {
   weeklyTargetHours: number;
 }
 
+export interface ProductiveTimeWindowDto {
+  label: string;
+  startHour: number;
+  endHour: number;
+  minutes: number;
+}
+
 export interface SessionAnalyticsDto {
   days: number;
   totalMinutes: number;
@@ -215,6 +222,11 @@ export interface SessionAnalyticsDto {
   focusRoundsToday: number;
   weeklyFocusMinutes: number;
   bestFocusDay: WeeklyStudyDayPoint | null;
+  averageFocusDurationMinutes: number;
+  weeklyConsistencyDays: number;
+  mostProductiveWindow: ProductiveTimeWindowDto | null;
+  weeklyCompletedFocusRounds: number;
+  weeklyInterruptedFocusRounds: number;
   dailySeries: WeeklyStudyDayPoint[];
   perSubject: SubjectStudyBreakdown[];
 }

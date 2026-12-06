@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  createInterruptionController,
   createSessionController,
   deleteSessionController,
   getSessionAnalyticsController,
@@ -8,6 +9,7 @@ import {
 import { requireAuth } from '../middlewares/auth.middleware';
 import { validate } from '../middlewares/validate.middleware';
 import {
+  createInterruptionSchema,
   createSessionSchema,
   listSessionsQuerySchema,
   sessionAnalyticsQuerySchema,
@@ -25,6 +27,11 @@ sessionRouter.get(
 );
 sessionRouter.get('/', validate({ query: listSessionsQuerySchema }), listSessionsController);
 sessionRouter.post('/', validate({ body: createSessionSchema }), createSessionController);
+sessionRouter.post(
+  '/interruptions',
+  validate({ body: createInterruptionSchema }),
+  createInterruptionController,
+);
 sessionRouter.delete('/:id', validate({ params: idParamsSchema }), deleteSessionController);
 
 export { sessionRouter };
