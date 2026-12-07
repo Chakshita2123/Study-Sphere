@@ -38,10 +38,33 @@ StudySphere solves this by linking **Attendance, Assignments, Timetable, Exams, 
 
 ## Screenshots
 
-> Place screenshots in `docs/screenshots/` using the filenames below before submission.
+<img src="docs/screenshots/01-dashboard.png" alt="StudySphere dashboard">
+<p align="center"><sub><b>Today Dashboard</b></sub></p>
 
-| View | File |
-| :--- | :--- |
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/02-plan-my-day.png" alt="Plan My Day — hybrid scheduler"><br><sub><b>Plan My Day — hybrid scheduler</b></sub></td>
+<td width="50%"><img src="docs/screenshots/03-attendance.png" alt="Attendance guardrails"><br><sub><b>Attendance guardrails</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/04-attendance-calendar.png" alt="Attendance calendar history"><br><sub><b>Attendance calendar history</b></sub></td>
+<td width="50%"><img src="docs/screenshots/05-assignments.png" alt="Assignments (list / board)"><br><sub><b>Assignments (list / board)</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/06-timetable-exams.png" alt="Timetable, exams & weekly targets"><br><sub><b>Timetable, exams & weekly targets</b></sub></td>
+<td width="50%"><img src="docs/screenshots/07-productivity-focus.png" alt="Pomodoro focus timer"><br><sub><b>Pomodoro focus timer</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/08-productivity-analytics.png" alt="Productivity analytics & subject targets"><br><sub><b>Productivity analytics & subject targets</b></sub></td>
+<td width="50%"><img src="docs/screenshots/09-ai-assistant.png" alt="AI Study Assistant"><br><sub><b>AI Study Assistant</b></sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/10-notes-library.png" alt="Notes Library"><br><sub><b>Notes Library</b></sub></td>
+<td width="50%"><img src="docs/screenshots/11-profile-settings.png" alt="Profile, targets & theme"><br><sub><b>Profile, targets & theme</b></sub></td>
+</tr>
+</table>
+
+--- | :--- |
 | Dashboard (Light — Warm Paper) | `![Dashboard Light](docs/screenshots/01-dashboard-light.png)` |
 | Dashboard (Dark — Deep Orbit) | `![Dashboard Dark](docs/screenshots/02-dashboard-dark.png)` |
 | Attendance Guardrails & Rings | `![Attendance](docs/screenshots/03-attendance.png)` |
