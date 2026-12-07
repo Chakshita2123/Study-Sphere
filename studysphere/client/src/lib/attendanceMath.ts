@@ -95,7 +95,10 @@ export function getAttendanceHumanSentence(item: SubjectAttendanceSummary): stri
     } to reach ${item.targetPercentage}%.`;
   }
   if (item.classesCanMiss === 0) {
-    return `Right on ${item.targetPercentage}% — avoid missing the next class.`;
+    if (item.percentage === item.targetPercentage) {
+      return `Right on ${item.targetPercentage}% — avoid missing the next class.`;
+    }
+    return `At ${item.percentage}%, but missing the next class drops you below ${item.targetPercentage}%.`;
   }
   return `You can miss ${item.classesCanMiss} more class${
     item.classesCanMiss === 1 ? '' : 'es'
