@@ -29,3 +29,6 @@ Thumbs.db
 
 # Uploads (optional Notes Library)
 server/uploads/
+
+# TypeScript incremental build info
+*.tsbuildinfo

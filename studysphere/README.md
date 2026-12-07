@@ -1,5 +1,7 @@
 # StudySphere
 
+[![CI](https://github.com/Chakshita2123/Study-Sphere/actions/workflows/ci.yml/badge.svg)](https://github.com/Chakshita2123/Study-Sphere/actions/workflows/ci.yml)
+
 **One Campus. One Dashboard. One Smarter Student Life.**
 
 StudySphere is a full-stack academic command center built for university students. Instead of scattering attendance spreadsheets, assignment deadlines, class timetables, exam dates, and AI study tools across five disconnected apps, StudySphere unifies them into a single workspace—and uses a **hybrid deterministic + Gemini AI scheduler ("Plan My Day")** to decide *what* you should study right now and *why*.
