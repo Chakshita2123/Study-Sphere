@@ -38,29 +38,29 @@ StudySphere solves this by linking **Attendance, Assignments, Timetable, Exams, 
 
 ## Screenshots
 
-<img src="docs/screenshots/01-dashboard.png" alt="StudySphere dashboard">
+<img src="studysphere/docs/screenshots/01-dashboard.png" alt="StudySphere dashboard">
 <p align="center"><sub><b>Today Dashboard</b></sub></p>
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/02-plan-my-day.png" alt="Plan My Day — hybrid scheduler"><br><sub><b>Plan My Day — hybrid scheduler</b></sub></td>
-<td width="50%"><img src="docs/screenshots/03-attendance.png" alt="Attendance guardrails"><br><sub><b>Attendance guardrails</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/02-plan-my-day.png" alt="Plan My Day — hybrid scheduler"><br><sub><b>Plan My Day — hybrid scheduler</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/03-attendance.png" alt="Attendance guardrails"><br><sub><b>Attendance guardrails</b></sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/04-attendance-calendar.png" alt="Attendance calendar history"><br><sub><b>Attendance calendar history</b></sub></td>
-<td width="50%"><img src="docs/screenshots/05-assignments.png" alt="Assignments (list / board)"><br><sub><b>Assignments (list / board)</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/04-attendance-calendar.png" alt="Attendance calendar history"><br><sub><b>Attendance calendar history</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/05-assignments.png" alt="Assignments (list / board)"><br><sub><b>Assignments (list / board)</b></sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/06-timetable-exams.png" alt="Timetable, exams & weekly targets"><br><sub><b>Timetable, exams & weekly targets</b></sub></td>
-<td width="50%"><img src="docs/screenshots/07-productivity-focus.png" alt="Pomodoro focus timer"><br><sub><b>Pomodoro focus timer</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/06-timetable-exams.png" alt="Timetable, exams & weekly targets"><br><sub><b>Timetable, exams & weekly targets</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/07-productivity-focus.png" alt="Pomodoro focus timer"><br><sub><b>Pomodoro focus timer</b></sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/08-productivity-analytics.png" alt="Productivity analytics & subject targets"><br><sub><b>Productivity analytics & subject targets</b></sub></td>
-<td width="50%"><img src="docs/screenshots/09-ai-assistant.png" alt="AI Study Assistant"><br><sub><b>AI Study Assistant</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/08-productivity-analytics.png" alt="Productivity analytics & subject targets"><br><sub><b>Productivity analytics & subject targets</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/09-ai-assistant.png" alt="AI Study Assistant"><br><sub><b>AI Study Assistant</b></sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/10-notes-library.png" alt="Notes Library"><br><sub><b>Notes Library</b></sub></td>
-<td width="50%"><img src="docs/screenshots/11-profile-settings.png" alt="Profile, targets & theme"><br><sub><b>Profile, targets & theme</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/10-notes-library.png" alt="Notes Library"><br><sub><b>Notes Library</b></sub></td>
+<td width="50%"><img src="studysphere/docs/screenshots/11-profile-settings.png" alt="Profile, targets & theme"><br><sub><b>Profile, targets & theme</b></sub></td>
 </tr>
 </table>
 
@@ -144,6 +144,7 @@ Candidate tasks are built from pending/in-progress assignments (tasks `> 2h` are
 ### 1. Environment Variables
 Copy the example files and fill in your values:
 ```powershell
+cd studysphere
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
@@ -280,7 +281,7 @@ studysphere/
 - **Password**: `Demo@1234`
 - **Profile**: Chakshita · Chitkara University · Semester 5 (`Asia/Kolkata`)
 
-See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the step-by-step 3-minute judge walkthrough covering the Dashboard story, Attendance math sentences, Plan My Day (`tired` mood + `"Why this?"`), Re-planning after a missed block, and the AI Quiz flow.
+See [docs/DEMO_SCRIPT.md](studysphere/docs/DEMO_SCRIPT.md) for the step-by-step 3-minute judge walkthrough covering the Dashboard story, Attendance math sentences, Plan My Day (`tired` mood + `"Why this?"`), Re-planning after a missed block, and the AI Quiz flow.
 
 ---
 
